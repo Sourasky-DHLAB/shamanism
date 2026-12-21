@@ -2,6 +2,7 @@
   const els = {};
   const state = { archive: null, posts: [], filtered: [] };
   let uploadedStopwords = new Set();
+  let uploadedFile = null;
   let stopwordImportId = 0;
 
   const STOP_WORDS = new Set([
@@ -21,6 +22,7 @@
       sources: [...document.querySelectorAll('input[name="source"]')],
       sourceStatus: document.querySelector('#source-status'),
       removeStopwords: document.querySelector('#remove-stopwords'),
+      tokenizer: document.querySelector('#tokenizer'),
       caseSensitive: document.querySelector('#case-sensitive'),
       ngramSize: document.querySelector('#ngram-size'),
       windowSize: document.querySelector('#window-size'),
@@ -52,6 +54,18 @@
     }
   }
 
+  function updateStopwords(file) {
+    if (!file) return;
+    const skipped = [];
+    const words = AnalysisRecords.parseStopwords(file.text, els.tokenizer.value, skipped);
+    uploadedFile = file;
+    uploadedStopwords = words;
+    document.querySelector('#stopwords-status').textContent =
+      `${file.name}: ${words.size} custom stopwords loaded. ` +
+      (skipped.length ? `Skipped entries: ${skipped.length} (Unicode rules). ` : '') +
+      'Enable Remove stop words to apply them.';
+  }
+
   function bindEvents() {
     document.querySelector('#stopwords-file').addEventListener('change', async event => {
       const file = event.target.files[0];
@@ -60,10 +74,9 @@
       const status = document.querySelector('#stopwords-status');
       try {
         if (file.size > 1024 * 1024) throw new Error('Choose a text file smaller than 1 MB.');
-        const words = AnalysisRecords.parseStopwords(await file.text());
+        const text = await file.text();
         if (importId !== stopwordImportId) return;
-        uploadedStopwords = words;
-        status.textContent = `${file.name}: ${words.size} custom stopwords loaded. Enable Remove stop words to apply them.`;
+        updateStopwords({ text, name: file.name });
         runAnalysis();
       } catch (error) {
         if (importId === stopwordImportId) status.textContent = `${error.message} The previous list has been kept.`;
@@ -71,9 +84,14 @@
     });
     document.querySelector('#clear-stopwords').addEventListener('click', () => {
       stopwordImportId++;
+      uploadedFile = null;
       uploadedStopwords = new Set();
       document.querySelector('#stopwords-file').value = '';
       document.querySelector('#stopwords-status').textContent = 'No custom stopword file loaded.';
+      runAnalysis();
+    });
+    els.tokenizer.addEventListener('change', () => {
+      updateStopwords(uploadedFile);
       runAnalysis();
     });
     [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.removeStopwords, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
@@ -88,6 +106,8 @@
       for (const source of els.sources) source.checked = source.defaultChecked;
       els.removeStopwords.checked = true;
       els.caseSensitive.checked = false;
+      els.tokenizer.value = 'legacy';
+      updateStopwords(uploadedFile);
       els.ngramSize.value = 2;
       els.windowSize.value = 4;
       els.contextSize.value = 6;
@@ -116,13 +136,22 @@
     const sources = els.sources.filter(input => input.checked).map(input => input.value);
     els.sourceStatus.hidden = sources.length > 0;
     const docs = AnalysisRecords.buildDocuments(state.filtered, sources);
-    const tokens = docs.flatMap(doc => tokenize(doc.text, !els.caseSensitive.checked));
-    const tokenStream = els.removeStopwords.checked ? tokens.filter(token => !isStopword(token)) : tokens;
-
-    renderSummary(docs, tokenStream);
-    renderWordFrequency(docs);
-    renderCollocations(docs);
-    renderNgrams(docs);
+    const streams = docs.map(doc => AnalysisRecords.tokenize(doc.text, !els.caseSensitive.checked, els.tokenizer.value));
+    const excluded = new Set();
+    if (els.removeStopwords.checked) {
+      const seen = new Set();
+      for (const stream of streams) for (const token of stream) {
+        if (seen.has(token)) continue;
+        seen.add(token);
+        const key = AnalysisRecords.stopwordKey(token, els.tokenizer.value);
+        if (STOP_WORDS.has(key) || uploadedStopwords.has(key)) excluded.add(token);
+      }
+    }
+    const eligible = excluded.size ? streams.map(row => row.filter(t => !excluded.has(t))) : streams;
+    renderSummary(docs, eligible.reduce((sum, row) => sum + row.length, 0));
+    renderWordFrequency(eligible);
+    renderCollocations(streams, token => excluded.has(token));
+    renderNgrams(streams, token => excluded.has(token));
     renderKwic(docs);
   }
 
@@ -139,30 +168,28 @@
     });
   }
 
-  function renderSummary(docs, tokens) {
+  function renderSummary(docs, tokenCount) {
     const posts = state.filtered.length;
     const comments = state.filtered.reduce((sum, post) => sum + (post.commentsPreserved || 0), 0);
     const media = state.filtered.reduce((sum, post) => sum + (post.media || []).length, 0);
     els.summary.innerHTML = [
       ['Posts', posts],
       ['Text records', docs.length],
-      ['Tokens', tokens.length],
+      ['Tokens', tokenCount],
       ['Preserved comments on filtered posts', comments],
       ['Media on filtered posts', media]
     ].map(([label, value]) => `<span class="pill"><strong>${formatNumber(value)}</strong> ${escapeHtml(label)}</span>`).join('');
   }
 
-  function renderWordFrequency(docs) {
-    const streams = docs.map(doc => tokenize(doc.text, !els.caseSensitive.checked).filter(token => !els.removeStopwords.checked || !isStopword(token)));
+  function renderWordFrequency(streams) {
     const counts = AnalysisRecords.frequencies(streams);
     const rows = counts.slice(0, 50).map(({ term, count, records }) => `<tr><td>${escapeHtml(term)}</td><td>${formatNumber(count)}</td><td>${formatNumber(records)}</td></tr>`).join('');
     els.frequencyOutput.innerHTML = rows ? tableWrap('Term', 'Total occurrences', rows, ['Records']) : emptyState('No tokens matched your filters.');
   }
 
-  function renderCollocations(docs) {
+  function renderCollocations(streams, exclude) {
     const windowSize = clampInt(els.windowSize.value, 2, 10);
-    const streams = docs.map(doc => tokenize(doc.text, !els.caseSensitive.checked));
-    const { pairMap, freq, totalTokens } = AnalysisRecords.collocations(streams, windowSize, token => els.removeStopwords.checked && isStopword(token));
+    const { pairMap, freq, totalTokens } = AnalysisRecords.collocations(streams, windowSize, exclude);
 
     const rowsData = [...pairMap.entries()].map(([key, count]) => {
       const [a, b] = key.split('|||');
@@ -176,10 +203,9 @@
     els.collocationOutput.innerHTML = rows ? tableWrap('Word 1', 'Word 2', rows, ['Count', 'PMI']) : emptyState('No collocations found for the current subset.');
   }
 
-  function renderNgrams(docs) {
+  function renderNgrams(streams, exclude) {
     const n = clampInt(els.ngramSize.value, 2, 5);
-    const streams = docs.map(doc => tokenize(doc.text, !els.caseSensitive.checked));
-    const counts = AnalysisRecords.ngrams(streams, n, token => els.removeStopwords.checked && isStopword(token));
+    const counts = AnalysisRecords.ngrams(streams, n, exclude);
     const rowsData = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50);
     const rows = rowsData.map(([gram, count]) => `<tr><td>${escapeHtml(gram)}</td><td>${formatNumber(count)}</td></tr>`).join('');
     els.ngramsOutput.innerHTML = rows ? tableWrap(`${n}-gram`, 'Count', rows) : emptyState('No n-grams found for the current subset.');
@@ -193,7 +219,7 @@
       return;
     }
 
-    const lines = AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked);
+    const lines = AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, 100, els.tokenizer.value);
 
     if (!lines.length) {
       els.kwicOutput.innerHTML = emptyState('No KWIC matches in the current subset.');
@@ -202,7 +228,7 @@
 
     els.kwicOutput.innerHTML = lines.map(line => `
       <div class="kwic-item">
-        <div class="kwic-line">${escapeHtml(line.left)} <span class="hit">${escapeHtml(line.hit)}</span> ${escapeHtml(line.right)}</div>
+        <div class="kwic-line" dir="auto">${escapeHtml(line.left)}<span class="hit">${escapeHtml(line.hit)}</span>${escapeHtml(line.right)}</div>
         <div class="result-meta">
           <span>${escapeHtml(line.doc.collectionTitle || '')}</span>
           <span>${escapeHtml(line.doc.contentType || '')}</span>
@@ -213,26 +239,6 @@
         </div>
       </div>
     `).join('');
-  }
-
-  function countTerms(tokens) {
-    const counts = new Map();
-    for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }
-
-  function tokenize(text, normalize = true) {
-    return AnalysisRecords.tokenize(text, normalize);
-  }
-
-  function isStopword(token) {
-    const word = String(token).normalize('NFKD').toLowerCase().replace(/’/g, "'");
-    return STOP_WORDS.has(word) || uploadedStopwords.has(word);
-  }
-
-  function normalizeForSearch(text, caseSensitive) {
-    const value = String(text || '').normalize('NFKD');
-    return caseSensitive ? value : value.toLowerCase();
   }
 
   function tableWrap(head1, head2, rows, extraHeaders = []) {

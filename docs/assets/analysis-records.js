@@ -4,10 +4,42 @@
   else root.AnalysisRecords = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, () => {
   'use strict';
-  function tokenize(text, normalize = true) {
-    const source = String(text || '');
-    const value = normalize ? source.normalize('NFKD').toLowerCase() : source;
-    return (value.match(/\p{L}[\p{L}\p{N}'’_-]*/gu) || []).map(t => t.replace(/’/g, "'"));
+  // Offsets are zero-based UTF-16 indices into the original record, end exclusive.
+  function tokenize(text, normalize = true, profile = 'legacy', positions = false, recordId = null) {
+    const source = String(text ?? '');
+    const unicode = profile === 'unicode';
+    const value = unicode || !normalize ? source : source.normalize('NFKD').toLowerCase();
+    const pattern = unicode ? /\p{L}[\p{L}\p{M}]*/gu : /\p{L}[\p{L}\p{N}'’_-]*/gu;
+    const tokens = [];
+    // Legacy normalization can expand one source character into several units.
+    let offsets;
+    if (positions && !unicode && normalize && source.length !== value.length) {
+      offsets = [];
+      let start = 0;
+      for (const char of source) {
+        const end = start + char.length;
+        const length = char.normalize('NFKD').toLowerCase().length;
+        for (let i = 0; i < length; i++) offsets.push({ start, end });
+        start = end;
+      }
+    }
+    for (const match of value.matchAll(pattern)) {
+      const word = match[0];
+      const key = unicode ? unicodeKey(word, normalize) : word.replace(/’/g, "'");
+      if (!positions) { tokens.push(key); continue; }
+      const last = match.index + word.length - 1;
+      const start = offsets ? offsets[match.index].start : match.index;
+      const end = offsets ? offsets[last].end : last + 1;
+      tokens.push({ recordId, position: tokens.length, start, end, original: source.slice(start, end), key });
+    }
+    return tokens;
+  }
+  function unicodeKey(word, lower) {
+    const composed = word.normalize('NFC');
+    return lower ? composed.toLowerCase().normalize('NFC') : composed;
+  }
+  function stopwordKey(word, profile) {
+    return profile === 'unicode' ? unicodeKey(word, true) : word.normalize('NFKD').toLowerCase().replace(/’/g, "'");
   }
   function buildDocuments(posts, mode) {
     // Legacy single-mode callers grouped comments and replies together.
@@ -72,15 +104,21 @@
     }
     return { pairMap, freq, totalTokens };
   }
-  function kwic(docs, term, contextSize, caseSensitive, limit = 100) {
-    const needle = tokenize(term, !caseSensitive);
+  function kwic(docs, term, contextSize, caseSensitive, limit = 100, profile = 'legacy') {
+    const needle = tokenize(term, !caseSensitive, profile);
     if (!needle.length) return [];
     const lines = [];
     for (const doc of docs) {
-      const tokens = tokenize(doc.text, !caseSensitive);
+      const tokens = tokenize(doc.text, !caseSensitive, profile, true, doc.recordId);
       for (let i = 0; i <= tokens.length - needle.length; i++) {
-        if (!needle.every((token, k) => token === tokens[i + k])) continue;
-        lines.push({ left: tokens.slice(Math.max(0, i - contextSize), i).join(' '), hit: tokens.slice(i, i + needle.length).join(' '), right: tokens.slice(i + needle.length, i + needle.length + contextSize).join(' '), doc });
+        if (!needle.every((token, k) => token === tokens[i + k].key)) continue;
+        const after = i + needle.length;
+        const start = tokens[i].start;
+        const end = tokens[after - 1].end;
+        const leftEdge = i <= contextSize ? 0 : tokens[i - contextSize].start;
+        const rightEdge = after + contextSize >= tokens.length ? doc.text.length : tokens[after + contextSize - 1].end;
+        lines.push({ left: doc.text.slice(leftEdge, start), hit: doc.text.slice(start, end),
+          right: doc.text.slice(end, rightEdge), doc, position: i, start, end });
         if (lines.length >= limit) return lines;
       }
     }
@@ -99,10 +137,18 @@
     }
     return [...counts.values()].sort((a, b) => b.count - a.count || a.term.localeCompare(b.term));
   }
-  function parseStopwords(text) {
+  function parseStopwords(text, profile = 'legacy', skipped = []) {
     const words = String(text).replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
     if (words.some(word => /\s/u.test(word))) throw new Error('Use one stopword per line, without spaces inside a word.');
-    return new Set(words.map(word => word.normalize('NFKD').toLowerCase().replace(/’/g, "'")));
+    const keys = new Set();
+    for (const word of words) {
+      if (profile === 'unicode' && !/^\p{L}[\p{L}\p{M}]*$/u.test(word)) {
+        skipped.push(word);
+        continue;
+      }
+      keys.add(stopwordKey(word, profile));
+    }
+    return keys;
   }
-  return { tokenize, buildDocuments, ngrams, collocations, kwic, frequencies, parseStopwords };
+  return { tokenize, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, parseStopwords };
 });

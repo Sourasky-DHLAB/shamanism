@@ -227,6 +227,7 @@
     }
 
     .kwic-line {
+      white-space: pre-wrap;
       line-height: 1.65;
       word-break: break-word;
     }
@@ -362,11 +363,19 @@
           <p id="source-status" role="status" hidden>Select at least one text source to run the analysis.</p>
         </fieldset>
 
+        <div class="field">
+          <label for="tokenizer">Tokenization</label>
+          <select id="tokenizer" aria-describedby="tokenizer-help">
+            <option value="legacy" selected>Legacy (original rules)</option>
+            <option value="unicode">Unicode letters (NFC)</option>
+          </select>
+          <p class="muted" id="tokenizer-help">Legacy reproduces earlier counts. Unicode keeps accents and Korean syllables, and splits at digits, hyphens, apostrophes and other punctuation. It approximates AntConc’s letter-based settings.</p>
+        </div>
         <label class="check"><input id="remove-stopwords" type="checkbox" checked><span>Remove stop words</span></label>
         <div class="field">
           <label for="stopwords-file">Custom stopwords (.txt)</label>
           <input id="stopwords-file" type="file" accept=".txt,text/plain" aria-describedby="stopwords-help stopwords-status">
-          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. The words supplement the built-in list when Remove stop words is enabled. Matching ignores capitalization. The file stays in your browser; KWIC context keeps its original words. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
+          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. The words supplement the built-in list when Remove stop words is enabled. Matching ignores capitalization. The file stays in your browser. Unicode skips entries that are not single words made of letters and combining marks. KWIC shows original text. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
           <p id="stopwords-status" class="muted" role="status" aria-live="polite">No custom stopword file loaded.</p>
           <button id="clear-stopwords" class="secondary" type="button">Clear uploaded stopwords</button>
         </div>
@@ -432,10 +441,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=sources1" defer></script>
+  <script src="assets/analysis-records.js?v=token2a" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=sources1" defer></script>
+  <script src="assets/analysis.js?v=token2a" defer></script>
 </body>
 </html>
 

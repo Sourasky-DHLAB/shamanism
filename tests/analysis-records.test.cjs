@@ -86,3 +86,41 @@ test('all 16 independent text source combinations preserve record boundaries', (
     assert.equal(A.kwic(docs, 'nested flat', 6, false).length, 0);
   }
 });
+
+test('Unicode separates case from boundaries and preserves original UTF-16 offsets', () => {
+  const text = "🙏 Café cafe\u0301 naïve 무당 무당 K-pop don’t July4th @a.b 2026 سَلَام";
+  const lower = A.tokenize(text, true, 'unicode', true, 'r1');
+  const exact = A.tokenize(text, false, 'unicode', true, 'r1');
+  assert.deepEqual(lower.map(t=>t.key), ['café','café','naïve','무당','무당','k','pop','don','t','july','th','a','b','سَلَام']);
+  assert.equal(exact[0].key, 'Café');
+  for (const [i,t] of lower.entries()) {
+    assert.equal(t.position, i);
+    assert.equal(t.recordId, 'r1');
+    assert.equal(text.slice(t.start,t.end), t.original);
+    assert.equal(t.start,exact[i].start);
+    assert.equal(t.end,exact[i].end);
+  }
+  assert.deepEqual(A.tokenize("K-pop don’t July4th naïve"), ['k-pop',"don't",'july4th','nai','ve']);
+});
+
+test('KWIC matches normalized phrases but shows original text and punctuation', () => {
+  const text = '🌏 Café, 무당! K-pop 🙏';
+  for (const profile of ['legacy', 'unicode']) {
+    const [line] = A.kwic([{text}], 'café 무당', 6, false, 100, profile);
+    assert.equal(line.hit,'Café, 무당');
+    assert.equal(line.left+line.hit+line.right,text);
+    assert.equal(text.slice(line.start,line.end),line.hit);
+    assert.equal(A.kwic([{text}], 'café', 6, true, 100, profile).length,0);
+  }
+  assert.equal(A.kwic([{text}],'k pop',6,false,100,'unicode')[0].hit,'K-pop');
+  assert.equal(A.kwic([{text}],'k pop',6,false,100,'legacy').length,0);
+});
+
+test('Unicode stopwords match canonical forms without silently excluding fragments', () => {
+  const skipped = [];
+  const words = A.parseStopwords('Café\ncafe\u0301\n무당\nK-pop\n2026', 'unicode', skipped);
+  assert.deepEqual([...words],['café','무당']);
+  assert.deepEqual(skipped,['K-pop','2026']);
+  assert(words.has(A.stopwordKey('CAFÉ','unicode')));
+  assert(!words.has(A.stopwordKey('cafe','unicode')));
+});
