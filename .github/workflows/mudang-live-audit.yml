@@ -1,0 +1,251 @@
+name: Live Mudang archive verification
+on:
+  push:
+    branches: ['audit/mudang-live']
+permissions:
+  contents: read
+jobs:
+  browser:
+    env:
+      ACCOUNT: the.baby.mudang
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      bad: ${{ steps.check.outputs.bad }}
+      threads: ${{ steps.check.outputs.threads }}
+      media: ${{ steps.check.outputs.media }}
+      failure: ${{ steps.check.outputs.failure }}
+    steps:
+      - run: python -m pip install playwright==1.61.0
+      - id: check
+        name: Verify deployed archive and AWS media in Chrome
+        run: |
+          python - <<'PY'
+          import os, hashlib, json, re, traceback
+          from playwright.sync_api import sync_playwright
+          def report(key,value):
+              print(key,value,flush=True)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(key+'='+value,file=f)
+          account=os.environ['ACCOUNT']
+          stage='launch'
+          try:
+              with sync_playwright() as pw:
+                  b=pw.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required'])
+                  page=b.new_page()
+                  page.set_default_timeout(35000)
+                  stage='load live archive'
+                  with page.expect_response('**/data/archive.json') as response:
+                      page.goto('https://sourasky-dhlab.github.io/shamanism/', wait_until='domcontentloaded')
+                  raw=response.value.body()
+                  assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='34fb8a26a17f580c2e49de71de9905f4d159eb86'
+                  stage='select collection'
+                  page.select_option('#collection-filter',account)
+                  posts=next(c['posts'] for c in json.loads(raw)['collections'] if c['username']==account)
+                  assert len(posts)==(120 if account=='the.baby.mudang' else 1271)
+                  stage='inspect rendered threads'
+                  check=r"""() => {
+                  const data=window.liveData, urls=[], errors=[], badMedia=[];
+                  let roots=0,replies=0;
+                  const norm=s=>s.replace(/\r\n?/g,'\n');
+                  const item=n=>[n.querySelector(':scope > .comment-head strong').textContent,n.querySelector(':scope > .comment-head time').dateTime,n.querySelector(':scope > p').textContent];
+                  const expected=c=>['@'+c.username,c.date,norm(c.text||'')];
+                  for(const p of data){
+                    history.replaceState(null,'','#post='+p.id);
+                    window.dispatchEvent(new HashChangeEvent('hashchange'));
+                    const dialog=document.querySelector('#post-dialog[open]');
+                    const nodes=Array.from(dialog.querySelectorAll('.comment-list > li'));
+                    const actual=nodes.map(n=>[item(n),Array.from(n.querySelectorAll(':scope > .comment-replies > li'),item)]);
+                    const want=p.comments.filter(c=>!c.parentCommentId).map(c=>[expected(c),p.comments.filter(x=>String(x.parentCommentId)===String(c.id)).map(expected)]);
+                    if(JSON.stringify(actual)!==JSON.stringify(want)||dialog.querySelectorAll('li.comment').length!==p.comments.length) errors.push(p.id);
+                    roots+=actual.length;replies+=actual.reduce((n,x)=>n+x[1].length,0);
+                    const gallery=Array.from(dialog.querySelectorAll('.media-gallery figure'));
+                    if(gallery.length!==p.media.length)badMedia.push(p.id);
+                    gallery.forEach((f,i)=>{
+                       const vid=f.querySelector('video'),src=f.querySelector('source,img').src;
+                       const base='https://d3ond2bpn3cm3y.cloudfront.net/';
+                       const file=p.media[i], expectedSrc=ArchiveMedia.url(file.localPath||file.sourceUrl);
+                       if(src!==new URL(expectedSrc,document.baseURI).href)badMedia.push(p.id);
+                       urls.push([src,vid?'video':'image',p.id+'_'+(i+1),src.startsWith(base)]);
+                       if(vid&&vid.poster&&!urls.some(x=>x[1]==='poster'&&x[2]===p.id)) urls.push([vid.poster,'poster',p.id,false]);
+                    });
+                  }
+                  return {roots,replies,errors,badMedia,assets:Array.from(urls)};
+                  }"""
+                  page.evaluate('posts=>{window.liveData=posts}',posts)
+                  result=page.evaluate(check)
+                  report('threads',f"{len(posts)} posts | {result['roots']} roots | {result['replies']} replies | {len(result['errors'])} thread errors | {len(result['badMedia'])} gallery errors")
+                  print('Post IDs with issues',result['errors'],result['badMedia'])
+                  stage='media checks'
+                  page.reload(wait_until='domcontentloaded')
+                  probe=r"""async assets=>{
+                    async function test([url,kind]){
+                      const el=kind==='video'?document.createElement('video'):new Image();
+                      const run=new Promise(resolve=>{
+                        const timer=setTimeout(()=>finish('timeout'),30000);
+                        function finish(reason){clearTimeout(timer);resolve(reason)}
+                        el.onerror=()=>finish('error');
+                        if(kind==='video'){
+                          el.muted=true;el.preload='auto';
+                          el.onloadedmetadata=()=>{if(el.duration>0&&isFinite(el.duration))el.currentTime=el.duration*0.5;else finish('duration')};
+                          el.onseeked=()=>{if(el.videoWidth>0&&el.videoHeight>0&&el.readyState>=2)finish('');else finish('frame')};
+                          el.src=url;
+                        }else{
+                          el.src=url;
+                          el.decode().then(()=>finish(el.naturalWidth>0&&el.naturalHeight>0?'':'size'),()=>finish('decode'));
+                        }
+                      });
+                      const status=await run;
+                      if(kind==='video'){el.removeAttribute('src');el.load()}
+                      return status;
+                    }
+                    return Promise.all(assets.map(test))
+                  }"""
+                  pending=result['assets']
+                  for attempt in range(2):
+                      failed=[]
+                      for i in range(0,len(pending),8):
+                          group=pending[i:i+8]
+                          states=page.evaluate(probe,group)
+                          failed.extend(x for x,state in zip(group,states) if state)
+                      pending=failed
+                      if not pending:break
+                  stats=[f"{sum(x[1]==k and x not in pending for x in result['assets'])}/{sum(x[1]==k for x in result['assets'])} {k}" for k in ['image','poster','video']]
+                  stats.append(f"{sum(x[3] and x not in pending for x in result['assets'])} AWS OK")
+                  report('bad',','.join(x[2] for x in pending if x[1]!='poster')[:320] or 'none')
+                  report('media',' | '.join(stats))
+                  stage='final validation'
+                  assert not result['errors'] and not result['badMedia'] and not pending
+                  b.close()
+          except Exception as e:
+              report('failure',stage+' '+type(e).__name__+' line '+str(traceback.extract_tb(e.__traceback__)[0].lineno))
+              raise
+          PY
+  results:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    name: "Baby ${{ needs.browser.outputs.bad }} / ${{ needs.browser.outputs.threads }} / ${{ needs.browser.outputs.media }} / ${{ needs.browser.outputs.failure }}"
+    steps:
+      - run: echo 'See browser job for verification status.'
+  shaman:
+    env:
+      ACCOUNT: shaman.mudang
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      bad: ${{ steps.check.outputs.bad }}
+      threads: ${{ steps.check.outputs.threads }}
+      media: ${{ steps.check.outputs.media }}
+      failure: ${{ steps.check.outputs.failure }}
+    steps:
+      - run: python -m pip install playwright==1.61.0
+      - id: check
+        name: Verify deployed archive and AWS media in Chrome
+        run: |
+          python - <<'PY'
+          import os, hashlib, json, re, traceback
+          from playwright.sync_api import sync_playwright
+          def report(key,value):
+              print(key,value,flush=True)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(key+'='+value,file=f)
+          account=os.environ['ACCOUNT']
+          stage='launch'
+          try:
+              with sync_playwright() as pw:
+                  b=pw.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required'])
+                  page=b.new_page()
+                  page.set_default_timeout(35000)
+                  stage='load live archive'
+                  with page.expect_response('**/data/archive.json') as response:
+                      page.goto('https://sourasky-dhlab.github.io/shamanism/', wait_until='domcontentloaded')
+                  raw=response.value.body()
+                  assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='34fb8a26a17f580c2e49de71de9905f4d159eb86'
+                  stage='select collection'
+                  page.select_option('#collection-filter',account)
+                  posts=next(c['posts'] for c in json.loads(raw)['collections'] if c['username']==account)
+                  assert len(posts)==(120 if account=='the.baby.mudang' else 1271)
+                  stage='inspect rendered threads'
+                  check=r"""() => {
+                  const data=window.liveData, urls=[], errors=[], badMedia=[];
+                  let roots=0,replies=0;
+                  const norm=s=>s.replace(/\r\n?/g,'\n');
+                  const item=n=>[n.querySelector(':scope > .comment-head strong').textContent,n.querySelector(':scope > .comment-head time').dateTime,n.querySelector(':scope > p').textContent];
+                  const expected=c=>['@'+c.username,c.date,norm(c.text||'')];
+                  for(const p of data){
+                    history.replaceState(null,'','#post='+p.id);
+                    window.dispatchEvent(new HashChangeEvent('hashchange'));
+                    const dialog=document.querySelector('#post-dialog[open]');
+                    const nodes=Array.from(dialog.querySelectorAll('.comment-list > li'));
+                    const actual=nodes.map(n=>[item(n),Array.from(n.querySelectorAll(':scope > .comment-replies > li'),item)]);
+                    const want=p.comments.filter(c=>!c.parentCommentId).map(c=>[expected(c),p.comments.filter(x=>String(x.parentCommentId)===String(c.id)).map(expected)]);
+                    if(JSON.stringify(actual)!==JSON.stringify(want)||dialog.querySelectorAll('li.comment').length!==p.comments.length) errors.push(p.id);
+                    roots+=actual.length;replies+=actual.reduce((n,x)=>n+x[1].length,0);
+                    const gallery=Array.from(dialog.querySelectorAll('.media-gallery figure'));
+                    if(gallery.length!==p.media.length)badMedia.push(p.id);
+                    gallery.forEach((f,i)=>{
+                       const vid=f.querySelector('video'),src=f.querySelector('source,img').src;
+                       const base='https://d3ond2bpn3cm3y.cloudfront.net/';
+                       const file=p.media[i], expectedSrc=ArchiveMedia.url(file.localPath||file.sourceUrl);
+                       if(src!==new URL(expectedSrc,document.baseURI).href)badMedia.push(p.id);
+                       urls.push([src,vid?'video':'image',p.id+'_'+(i+1),src.startsWith(base)]);
+                       if(vid&&vid.poster&&!urls.some(x=>x[1]==='poster'&&x[2]===p.id)) urls.push([vid.poster,'poster',p.id,false]);
+                    });
+                  }
+                  return {roots,replies,errors,badMedia,assets:Array.from(urls)};
+                  }"""
+                  page.evaluate('posts=>{window.liveData=posts}',posts)
+                  result=page.evaluate(check)
+                  report('threads',f"{len(posts)} posts | {result['roots']} roots | {result['replies']} replies | {len(result['errors'])} thread errors | {len(result['badMedia'])} gallery errors")
+                  print('Post IDs with issues',result['errors'],result['badMedia'])
+                  stage='media checks'
+                  page.reload(wait_until='domcontentloaded')
+                  probe=r"""async assets=>{
+                    async function test([url,kind]){
+                      const el=kind==='video'?document.createElement('video'):new Image();
+                      const run=new Promise(resolve=>{
+                        const timer=setTimeout(()=>finish('timeout'),30000);
+                        function finish(reason){clearTimeout(timer);resolve(reason)}
+                        el.onerror=()=>finish('error');
+                        if(kind==='video'){
+                          el.muted=true;el.preload='auto';
+                          el.onloadedmetadata=()=>{if(el.duration>0&&isFinite(el.duration))el.currentTime=el.duration*0.5;else finish('duration')};
+                          el.onseeked=()=>{if(el.videoWidth>0&&el.videoHeight>0&&el.readyState>=2)finish('');else finish('frame')};
+                          el.src=url;
+                        }else{
+                          el.src=url;
+                          el.decode().then(()=>finish(el.naturalWidth>0&&el.naturalHeight>0?'':'size'),()=>finish('decode'));
+                        }
+                      });
+                      const status=await run;
+                      if(kind==='video'){el.removeAttribute('src');el.load()}
+                      return status;
+                    }
+                    return Promise.all(assets.map(test))
+                  }"""
+                  pending=result['assets']
+                  for attempt in range(2):
+                      failed=[]
+                      for i in range(0,len(pending),8):
+                          group=pending[i:i+8]
+                          states=page.evaluate(probe,group)
+                          failed.extend(x for x,state in zip(group,states) if state)
+                      pending=failed
+                      if not pending:break
+                  stats=[f"{sum(x[1]==k and x not in pending for x in result['assets'])}/{sum(x[1]==k for x in result['assets'])} {k}" for k in ['image','poster','video']]
+                  stats.append(f"{sum(x[3] and x not in pending for x in result['assets'])} AWS OK")
+                  report('bad',','.join(x[2] for x in pending if x[1]!='poster')[:320] or 'none')
+                  report('media',' | '.join(stats))
+                  stage='final validation'
+                  assert not result['errors'] and not result['badMedia'] and not pending
+                  b.close()
+          except Exception as e:
+              report('failure',stage+' '+type(e).__name__+' line '+str(traceback.extract_tb(e.__traceback__)[0].lineno))
+              raise
+          PY
+  shaman_results:
+    needs: shaman
+    if: always()
+    runs-on: ubuntu-latest
+    name: "Shaman ${{ needs.shaman.outputs.bad }} / ${{ needs.shaman.outputs.threads }} / ${{ needs.shaman.outputs.media }} / ${{ needs.shaman.outputs.failure }}"
+    steps:
+      - run: echo 'See shaman job for verification status.'
