@@ -71,6 +71,7 @@ def run():
             context.route('https://test.supabase.co/**', api)
             context.route('**/research-config.js', lambda r: r.fulfill(content_type='application/javascript', body="window.RESEARCH_CONFIG={supabaseUrl:'https://test.supabase.co',publishableKey:'public-test'}"))
             page = context.new_page(); page.on('pageerror', lambda error: errors.append(str(error)))
+            page.route('**/helenasoholm/ready-20261221-v1.png', lambda r: r.abort())
             page.goto(origin); expect(page.locator('.post-card')).to_have_count(2); pages.append(page)
         for page, who in zip(pages[:2], ['alice', 'bob']):
             page.locator('#research-login input[name=email]').fill(f'{who}@example.test')

@@ -41,6 +41,7 @@ def run():
         page.route('https://test.supabase.co/**', api)
         page.route('**/data/archive.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps({'collections':[]})))
         page.route('**/data/the-baby-mudang-metadata.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps({'account':'the.baby.mudang','posts':[]})))
+        page.route('**/helenasoholm/ready-20261221-v1.png', lambda r: r.abort())
         page.goto(origin + '/index.html')
         page.get_by_role('button', name='Forgot password?').click()
         page.locator('#research-recovery input[name=email]').fill('researcher@example.test')
