@@ -18,6 +18,8 @@ def run():
         {'id':str(i), 'username':f'author{i}', 'date':'2026-02-01', 'text':text}
         for i, text in enumerate(['beautiful','beautiful','beautiful','oh wow you have been here ' + ' '.join(['mudang'] * 5)], 1)
     ]}
+    post['altText'] = 'descriptiononly'
+    post['comments'][3]['parentCommentId'] = '1'
     archive = {'collections':[{'id':'test','title':'Test','posts':[post]}]}
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -25,7 +27,7 @@ def run():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/data/archive.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps(archive)))
-        page.route('**/helenasoholm/ready-20261221-v1.png', lambda r: r.abort())
+        page.route('**/ready-*.png', lambda r: r.abort())
         page.goto(f'http://127.0.0.1:{server.server_port}/analysis.html')
         expect(page.locator('#summary')).to_contain_text('Text records')
         row = page.locator('#frequency-output tbody tr').filter(has=page.get_by_role('cell', name='mudang', exact=True))
@@ -39,7 +41,23 @@ def run():
         expect(row).to_have_count(0)
         page.locator('#clear-stopwords').click()
         expect(row.locator('td')).to_have_text(['mudang', '15', '2'])
-        page.locator('#source-mode').select_option('comments')
+        alt = page.get_by_role('cell', name='descriptiononly', exact=True)
+        expect(alt).to_have_count(0)
+        page.locator('#source-captions').uncheck()
+        page.locator('#source-comments').uncheck()
+        expect(row.locator('td')).to_have_text(['mudang', '5', '1'])
+        page.locator('#source-replies').uncheck()
+        expect(row).to_have_count(0)
+        expect(page.locator('#source-status')).to_be_visible()
+        page.locator('#source-alt').check()
+        expect(alt).to_have_count(1)
+        page.locator('#clear-btn').click()
+        expect(alt).to_have_count(0)
+        expect(row.locator('td')).to_have_text(['mudang', '15', '2'])
+        page.locator('#source-captions').uncheck()
+        page.locator('#source-replies').uncheck()
+        expect(row).to_have_count(0)
+        page.locator('#source-replies').check()
         expect(row.locator('td')).to_have_text(['mudang', '5', '1'])
         page.locator('#kwic-term').fill('beautiful')
         page.locator('#run-btn').click()

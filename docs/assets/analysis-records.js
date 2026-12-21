@@ -10,26 +10,34 @@
     return (value.match(/\p{L}[\p{L}\p{N}'’_-]*/gu) || []).map(t => t.replace(/’/g, "'"));
   }
   function buildDocuments(posts, mode) {
+    // Legacy single-mode callers grouped comments and replies together.
+    const selected = new Set(Array.isArray(mode) ? mode :
+      mode === 'both' ? ['captions', 'comments', 'replies', 'alt'] :
+      mode === 'comments' ? ['comments', 'replies'] : [mode]);
     const records = [];
     for (const post of posts) {
       const add = (sourceType, recordId, text, recordAuthor, sourceDate, extra = {}) => {
         if (String(text || '').trim()) records.push({ ...post, sourceType, recordId, text: String(text), recordAuthor, sourceDate, ...extra });
       };
-      if (mode === 'both' || mode === 'captions') add('Caption', `${post.id}:caption`, post.caption, post.username, post.datePosted);
-      if (mode === 'both' || mode === 'comments') {
+      if (selected.has('captions')) add('Caption', `${post.id}:caption`, post.caption, post.username, post.datePosted);
+      if (selected.has('comments') || selected.has('replies')) {
         const seen = new Set();
-        function visit(comments, path = 'comments') {
+        function visit(comments, path = 'comments', enclosingId = null) {
           (comments || []).forEach((comment, index) => {
             const id = comment.id == null || comment.id === '' ? `${path}:${index}` : String(comment.id);
             if (seen.has(id)) return;
             seen.add(id);
-            add(comment.parentCommentId || path !== 'comments' ? 'Reply' : 'Comment', id, comment.text, comment.username, comment.date, { parentCommentId: comment.parentCommentId || null });
-            visit(comment.replies, `${path}:${index}:replies`);
+            const parentCommentId = comment.parentCommentId || enclosingId;
+            const reply = parentCommentId != null;
+            if (selected.has(reply ? 'replies' : 'comments')) {
+              add(reply ? 'Reply' : 'Comment', id, comment.text, comment.username, comment.date, { parentCommentId });
+            }
+            visit(comment.replies, `${path}:${index}:replies`, id);
           });
         }
         visit(post.comments);
       }
-      if (mode === 'both' || mode === 'alt') {
+      if (selected.has('alt')) {
         const media = (post.media || []).map((item, i) => ({ item, i })).filter(({ item }) => String(item.altText || '').trim());
         // The post-level description is often a copy of its first media description.
         if (!media.some(({ item }) => item.altText === post.altText)) add('Alt text', `${post.id}:alt`, post.altText, post.username, post.datePosted);

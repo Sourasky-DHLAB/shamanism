@@ -18,7 +18,8 @@
       from: document.querySelector('#date-from'),
       to: document.querySelector('#date-to'),
       commentsOnly: document.querySelector('#comments-only'),
-      sourceMode: document.querySelector('#source-mode'),
+      sources: [...document.querySelectorAll('input[name="source"]')],
+      sourceStatus: document.querySelector('#source-status'),
       removeStopwords: document.querySelector('#remove-stopwords'),
       caseSensitive: document.querySelector('#case-sensitive'),
       ngramSize: document.querySelector('#ngram-size'),
@@ -75,7 +76,7 @@
       document.querySelector('#stopwords-status').textContent = 'No custom stopword file loaded.';
       runAnalysis();
     });
-    [els.collection, els.type, els.from, els.to, els.commentsOnly, els.sourceMode, els.removeStopwords, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
+    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.removeStopwords, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
       .forEach(el => el.addEventListener('change', runAnalysis));
     els.runBtn.addEventListener('click', runAnalysis);
     els.clearBtn.addEventListener('click', () => {
@@ -84,7 +85,7 @@
       els.from.value = '';
       els.to.value = '';
       els.commentsOnly.checked = false;
-      els.sourceMode.value = 'both';
+      for (const source of els.sources) source.checked = source.defaultChecked;
       els.removeStopwords.checked = true;
       els.caseSensitive.checked = false;
       els.ngramSize.value = 2;
@@ -112,7 +113,9 @@
 
   function runAnalysis() {
     state.filtered = filterPosts(state.posts);
-    const docs = buildDocuments(state.filtered);
+    const sources = els.sources.filter(input => input.checked).map(input => input.value);
+    els.sourceStatus.hidden = sources.length > 0;
+    const docs = AnalysisRecords.buildDocuments(state.filtered, sources);
     const tokens = docs.flatMap(doc => tokenize(doc.text, !els.caseSensitive.checked));
     const tokenStream = els.removeStopwords.checked ? tokens.filter(token => !isStopword(token)) : tokens;
 
@@ -136,10 +139,6 @@
     });
   }
 
-  function buildDocuments(posts) {
-    return AnalysisRecords.buildDocuments(posts, els.sourceMode.value);
-  }
-
   function renderSummary(docs, tokens) {
     const posts = state.filtered.length;
     const comments = state.filtered.reduce((sum, post) => sum + (post.commentsPreserved || 0), 0);
@@ -148,8 +147,8 @@
       ['Posts', posts],
       ['Text records', docs.length],
       ['Tokens', tokens.length],
-      ['Comments', comments],
-      ['Media', media]
+      ['Preserved comments on filtered posts', comments],
+      ['Media on filtered posts', media]
     ].map(([label, value]) => `<span class="pill"><strong>${formatNumber(value)}</strong> ${escapeHtml(label)}</span>`).join('');
   }
 

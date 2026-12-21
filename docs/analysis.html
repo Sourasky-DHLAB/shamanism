@@ -98,6 +98,11 @@
       gap: 12px;
     }
 
+    .sources { margin: 0 0 16px; border: 0; padding: 0; min-width: 0; }
+    .sources legend { padding: 0; font-weight: 600; }
+    .sources .check { margin-bottom: 6px; cursor: pointer; }
+    .sources p { margin: 6px 0 10px; }
+
     .check {
       display: grid;
       grid-template-columns: 18px minmax(0, 1fr);
@@ -347,16 +352,15 @@
 
         <label class="check"><input id="comments-only" type="checkbox"><span>Only posts with preserved comments</span></label>
 
-        <div class="field">
-          <span>Source text</span>
-          <p class="muted">Each comment and reply is a separate record. Captions and media descriptions are separate records too. KWIC, collocations, and n-grams stay within each record.</p>
-          <select id="source-mode">
-            <option value="both">Captions + comments + alt text</option>
-            <option value="captions">Captions only</option>
-            <option value="comments">Comments only</option>
-            <option value="alt">Alt text only</option>
-          </select>
-        </div>
+        <fieldset class="sources" aria-describedby="source-help">
+          <legend>Text sources</legend>
+          <p class="muted" id="source-help">Choose any combination. Each selected caption, comment, reply or description is a separate record.</p>
+          <label class="check"><input id="source-captions" name="source" type="checkbox" value="captions" checked><span>Captions</span></label>
+          <label class="check"><input id="source-comments" name="source" type="checkbox" value="comments" checked><span>Top-level comments</span></label>
+          <label class="check"><input id="source-replies" name="source" type="checkbox" value="replies" checked><span>Replies</span></label>
+          <label class="check"><input id="source-alt" name="source" type="checkbox" value="alt"><span>Media descriptions (alt text)</span></label>
+          <p id="source-status" role="status" hidden>Select at least one text source to run the analysis.</p>
+        </fieldset>
 
         <label class="check"><input id="remove-stopwords" type="checkbox" checked><span>Remove stop words</span></label>
         <div class="field">
@@ -428,10 +432,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js" defer></script>
+  <script src="assets/analysis-records.js?v=sources1" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js" defer></script>
+  <script src="assets/analysis.js?v=sources1" defer></script>
 </body>
 </html>
 

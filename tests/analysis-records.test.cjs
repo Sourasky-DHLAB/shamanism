@@ -69,3 +69,20 @@ test('stopwords cannot create artificial n-grams or shorten collocation distance
   assert.equal(A.ngrams([['and', 'the']], 2, skip).size, 0);
   assert.equal(A.collocations([['and', 'the']], 2, skip).totalTokens, 0);
 });
+
+test('all 16 independent text source combinations preserve record boundaries', () => {
+  const sample = { ...post, comments: [
+    { id: 'parent', text: 'root', replies: [{ id: 'nested', text: 'nested' }] },
+    { id: 'flat', parentCommentId: 'parent', text: 'flat' },
+    { id: 'nested', parentCommentId: 'parent', text: 'nested' }
+  ] };
+  const keys = ['captions','comments','replies','alt'];
+  const ids = [['p1:caption'],['parent'],['nested','flat'],['p1:media:0:alt']];
+  for (let mask=0; mask<16; mask++) {
+    const selected = keys.filter((_, i) => mask & (1 << i));
+    const docs = A.buildDocuments([sample], selected);
+    assert.deepEqual(docs.map(d=>d.recordId), ids.filter((_, i)=>mask & (1 << i)).flat());
+    for (const reply of docs.filter(d=>d.sourceType==='Reply')) assert.equal(reply.parentCommentId,'parent');
+    assert.equal(A.kwic(docs, 'nested flat', 6, false).length, 0);
+  }
+});
