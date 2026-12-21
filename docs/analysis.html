@@ -98,6 +98,14 @@
       gap: 12px;
     }
 
+    .token-box { border: 1px solid #d9dedb; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .token-box summary { cursor: pointer; font-weight: 600; }
+    .token-box .check { border: 0; padding: 5px 0; margin: 0; cursor: pointer; }
+    .token-box .muted { margin: 8px 0; }
+    #preview-text { width: 100%; box-sizing: border-box; font: inherit; padding: 9px; border: 1px solid #b9c8c3; border-radius: 8px; resize: vertical; }
+    #preview-tokens { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow: auto; }
+    #preview-tokens span { border-radius: 6px; padding: 4px 7px; font-size: 14px; background: #e4f1ec; color: #173d32; overflow-wrap: anywhere; }
+    #preview-tokens .excluded { color: #61564c; background: #f3ece5; text-decoration: line-through; }
     .sources { margin: 0 0 16px; border: 0; padding: 0; min-width: 0; }
     .sources legend { padding: 0; font-weight: 600; }
     .sources .check { margin-bottom: 6px; cursor: pointer; }
@@ -368,18 +376,40 @@
           <select id="tokenizer" aria-describedby="tokenizer-help">
             <option value="legacy" selected>Legacy (original rules)</option>
             <option value="unicode">Unicode letters (NFC)</option>
+            <option value="linguistic">Extended linguistic</option>
+            <option value="social">Social media</option>
+            <option value="custom">Custom</option>
           </select>
-          <p class="muted" id="tokenizer-help">Legacy reproduces earlier counts. Unicode keeps accents and Korean syllables, and splits at digits, hyphens, apostrophes and other punctuation. It approximates AntConc’s letter-based settings.</p>
+          <p class="muted" id="tokenizer-help">Legacy reproduces earlier counts.</p>
         </div>
+        <label class="check"><input id="case-sensitive" type="checkbox"><span>Case sensitive</span></label>
+        <details class="token-box" id="token-options">
+          <summary>Customize tokenization</summary>
+          <p class="muted">Editing a rule selects Custom. From Legacy, customization starts with Unicode letters. Case sensitivity is independent.</p>
+          <label class="check"><input type="checkbox" name="token-rule" value="hyphens"><span>Keep hyphenated words</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="apostrophes"><span>Keep internal apostrophes</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="numbers"><span>Include numbers and digits in words</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="hashtags"><span>Preserve hashtags</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="mentions"><span>Preserve @mentions</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="emojis"><span>Include emojis</span></label>
+          <label class="check"><input type="checkbox" name="token-rule" value="ignoreDiacritics"><span>Ignore diacritics</span></label>
+        </details>
+        <details class="token-box" id="token-preview">
+          <summary>Test tokenization</summary>
+          <p class="muted"><label for="preview-text">Type or paste a sample. It stays in this browser and is excluded from the corpus.</label></p>
+          <textarea id="preview-text" rows="3" maxlength="4000" dir="auto">Café 무당 K-pop don’t #Korea @shaman.mudang 2026 🙏🏽</textarea>
+          <p class="muted">Original → counted form. Crossed-out tokens are stopwords. KWIC keeps them.</p>
+          <p id="preview-count" role="status"></p>
+          <div id="preview-tokens" role="list" aria-label="Sample tokens"></div>
+        </details>
         <label class="check"><input id="remove-stopwords" type="checkbox" checked><span>Remove stop words</span></label>
         <div class="field">
           <label for="stopwords-file">Custom stopwords (.txt)</label>
           <input id="stopwords-file" type="file" accept=".txt,text/plain" aria-describedby="stopwords-help stopwords-status">
-          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. The words supplement the built-in list when Remove stop words is enabled. Matching ignores capitalization. The file stays in your browser. Unicode skips entries that are not single words made of letters and combining marks. KWIC shows original text. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
+          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. The words supplement the built-in list when Remove stop words is enabled. Matching ignores capitalization. The file stays in your browser. Outside Legacy, entries must match one complete token under the current rules. KWIC shows original text. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
           <p id="stopwords-status" class="muted" role="status" aria-live="polite">No custom stopword file loaded.</p>
           <button id="clear-stopwords" class="secondary" type="button">Clear uploaded stopwords</button>
         </div>
-        <label class="check"><input id="case-sensitive" type="checkbox"><span>Case sensitive</span></label>
 
         <div class="inline-3">
           <div class="field">
@@ -441,10 +471,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=token2a" defer></script>
+  <script src="assets/analysis-records.js?v=token2b" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=token2a" defer></script>
+  <script src="assets/analysis.js?v=token2b" defer></script>
 </body>
 </html>
 

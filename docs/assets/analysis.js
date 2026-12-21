@@ -23,6 +23,11 @@
       sourceStatus: document.querySelector('#source-status'),
       removeStopwords: document.querySelector('#remove-stopwords'),
       tokenizer: document.querySelector('#tokenizer'),
+      rules: [...document.querySelectorAll('input[name="token-rule"]')],
+      profileHelp: document.querySelector('#tokenizer-help'),
+      preview: document.querySelector('#preview-text'),
+      previewCount: document.querySelector('#preview-count'),
+      previewTokens: document.querySelector('#preview-tokens'),
       caseSensitive: document.querySelector('#case-sensitive'),
       ngramSize: document.querySelector('#ngram-size'),
       windowSize: document.querySelector('#window-size'),
@@ -38,6 +43,8 @@
     });
 
     bindEvents();
+    syncProfile();
+    renderPreview();
 
     try {
       state.archive = await ArchiveLoader.load();
@@ -54,15 +61,62 @@
     }
   }
 
+  const descriptions = {
+    legacy: 'Reproduces earlier counts. Case-insensitive matching decomposes accents and Korean syllables.',
+    unicode: 'Unicode letters and combining marks. Keeps accents and Korean syllables. Splits at digits and punctuation.',
+    linguistic: 'Keeps internal apostrophes and hyphens. Curly apostrophes and typographic hyphens count with their plain forms.',
+    social: 'Extended linguistic rules plus numbers, hashtags, account mentions and emojis. Tags and mentions include their prefixes.',
+    custom: 'Unicode letters with your selected rules. Digits inside preserved hashtags and mentions stay part of the token.'
+  };
+  function activeProfile() {
+    if (els.tokenizer.value !== 'custom') return els.tokenizer.value;
+    return Object.fromEntries(els.rules.map(input => [input.value, input.checked]));
+  }
+
+  function syncProfile() {
+    const profile = activeProfile();
+    const rules = AnalysisRecords.options(profile);
+    for (const input of els.rules) input.checked = !!rules[input.value];
+    els.profileHelp.textContent = descriptions[els.tokenizer.value];
+    updateStopwords(uploadedFile);
+  }
+
+  function excludedWord(token, profile) {
+    const key = AnalysisRecords.stopwordKey(token, profile);
+    return STOP_WORDS.has(key) || uploadedStopwords.has(key);
+  }
+
+  function renderPreview() {
+    const profile = activeProfile();
+    const tokens = AnalysisRecords.tokenize(els.preview.value, !els.caseSensitive.checked, profile, true);
+    let kept = 0;
+    const shown = [];
+    for (const token of tokens) {
+      const excluded = els.removeStopwords.checked && excludedWord(token.key, profile);
+      if (!excluded) kept++;
+      if (shown.length >= 100) continue;
+      const chip = document.createElement('span');
+      chip.setAttribute('role', 'listitem');
+      chip.dir = 'auto';
+      chip.title = 'Token ' + (token.position + 1) + (excluded ? ' (stopword)' : '');
+      chip.textContent = token.original === token.key ? token.key : token.original + ' → ' + token.key;
+      if (excluded) chip.className = 'excluded';
+      shown.push(chip);
+    }
+    els.previewTokens.replaceChildren(...shown);
+    els.previewCount.textContent = tokens.length + (tokens.length === 1 ? ' token · ' : ' tokens · ') + kept + ' counted' +
+      (tokens.length > shown.length ? ' · First 100 shown' : '');
+  }
+
   function updateStopwords(file) {
     if (!file) return;
     const skipped = [];
-    const words = AnalysisRecords.parseStopwords(file.text, els.tokenizer.value, skipped);
+    const words = AnalysisRecords.parseStopwords(file.text, activeProfile(), skipped);
     uploadedFile = file;
     uploadedStopwords = words;
     document.querySelector('#stopwords-status').textContent =
       `${file.name}: ${words.size} custom stopwords loaded. ` +
-      (skipped.length ? `Skipped entries: ${skipped.length} (Unicode rules). ` : '') +
+      (skipped.length ? `Skipped entries: ${skipped.length} (current rules). ` : '') +
       'Enable Remove stop words to apply them.';
   }
 
@@ -90,8 +144,15 @@
       document.querySelector('#stopwords-status').textContent = 'No custom stopword file loaded.';
       runAnalysis();
     });
+    els.preview.addEventListener('input', renderPreview);
+    for (const input of els.rules) input.addEventListener('change', () => {
+      els.tokenizer.value = 'custom';
+      syncProfile();
+      runAnalysis();
+    });
     els.tokenizer.addEventListener('change', () => {
-      updateStopwords(uploadedFile);
+      if (els.tokenizer.value === 'custom') document.querySelector('#token-options').open = true;
+      syncProfile();
       runAnalysis();
     });
     [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.removeStopwords, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
@@ -107,7 +168,7 @@
       els.removeStopwords.checked = true;
       els.caseSensitive.checked = false;
       els.tokenizer.value = 'legacy';
-      updateStopwords(uploadedFile);
+      syncProfile();
       els.ngramSize.value = 2;
       els.windowSize.value = 4;
       els.contextSize.value = 6;
@@ -132,19 +193,20 @@
   }
 
   function runAnalysis() {
+    const profile = activeProfile();
+    renderPreview();
     state.filtered = filterPosts(state.posts);
     const sources = els.sources.filter(input => input.checked).map(input => input.value);
     els.sourceStatus.hidden = sources.length > 0;
     const docs = AnalysisRecords.buildDocuments(state.filtered, sources);
-    const streams = docs.map(doc => AnalysisRecords.tokenize(doc.text, !els.caseSensitive.checked, els.tokenizer.value));
+    const streams = docs.map(doc => AnalysisRecords.tokenize(doc.text, !els.caseSensitive.checked, profile));
     const excluded = new Set();
     if (els.removeStopwords.checked) {
       const seen = new Set();
       for (const stream of streams) for (const token of stream) {
         if (seen.has(token)) continue;
         seen.add(token);
-        const key = AnalysisRecords.stopwordKey(token, els.tokenizer.value);
-        if (STOP_WORDS.has(key) || uploadedStopwords.has(key)) excluded.add(token);
+        if (excludedWord(token, profile)) excluded.add(token);
       }
     }
     const eligible = excluded.size ? streams.map(row => row.filter(t => !excluded.has(t))) : streams;
@@ -219,7 +281,7 @@
       return;
     }
 
-    const lines = AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, 100, els.tokenizer.value);
+    const lines = AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, 100, activeProfile());
 
     if (!lines.length) {
       els.kwicOutput.innerHTML = emptyState('No KWIC matches in the current subset.');

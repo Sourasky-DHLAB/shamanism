@@ -124,3 +124,26 @@ test('Unicode stopwords match canonical forms without silently excluding fragmen
   assert(words.has(A.stopwordKey('CAFÉ','unicode')));
   assert(!words.has(A.stopwordKey('cafe','unicode')));
 });
+
+test('linguistic joins internal punctuation and normalizes variants', () => {
+  assert.deepEqual(A.tokenize("Café 무당 K‑Pop don’t 'a' --hello- 2026", true, 'linguistic'),
+    ['café','무당','k-pop',"don't",'a','hello']);
+  assert.deepEqual(A.tokenize("K-pop don’t", false, {hyphens:true}), ['K-pop','don','t']);
+});
+test('social preserves distinct tags, handles, numbers and emoji sequences', () => {
+  assert.deepEqual(A.tokenize("무당 #무당 #한국_1 @Shaman.Mudang. July4th 2026 🙏🏽❤️👨‍👩‍👧‍👦🇰🇷1️⃣",true,'social'),
+    ['무당','#무당','#한국_1','@shaman.mudang','july4th','2026','🙏🏽','❤️','👨‍👩‍👧‍👦','🇰🇷','1️⃣']);
+  assert.deepEqual(A.tokenize('2026 #한국_1 @a.b 🙏🏽',true,{hashtags:true}), ['#한국_1','a','b']);
+});
+test('custom rules apply to stopwords and KWIC without changing source offsets', () => {
+  const rules = {...A.options('social'),ignoreDiacritics:true};
+  const skipped = [];
+  assert.deepEqual([...A.parseStopwords('#CAFÉ\n@A.b\nK‑Pop\nno!',rules,skipped)], ['#cafe','@a.b','k-pop']);
+  assert.deepEqual(skipped,['no!']);
+  const doc = {text:'🙏🏽 #Café K‑Pop 무당'};
+  const [line] = A.kwic([doc],'#cafe k-pop',1,false,100,rules);
+  assert.equal(line.hit,'#Café K‑Pop');
+  assert.equal(doc.text.slice(line.start,line.end),line.hit);
+  assert.deepEqual(A.tokenize(doc.text,true,rules),['🙏🏽','#cafe','k-pop','무당']);
+  assert.equal(A.kwic([doc],'cafe',1,false,100,rules).length,0);
+});

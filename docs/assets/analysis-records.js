@@ -4,12 +4,46 @@
   else root.AnalysisRecords = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, () => {
   'use strict';
+  const profiles = {
+    unicode: {},
+    linguistic: { hyphens: true, apostrophes: true },
+    social: { hyphens: true, apostrophes: true, numbers: true, hashtags: true, mentions: true, emojis: true }
+  };
+  const patterns = new Map();
+  function options(profile) {
+    return typeof profile === 'object' ? profile : profiles[profile] || profiles.unicode;
+  }
+
+  function wordPattern(profile) {
+    const rules = options(profile);
+    const flags = ['hyphens','apostrophes','numbers','hashtags','mentions','emojis'].map(k => +!!rules[k]).join('');
+    if (patterns.has(flags)) return patterns.get(flags);
+    const parts = [];
+    if (rules.emojis) {
+      // Match keycaps before numbers, paired flags, modifiers and joined pictographs.
+      const picture = /\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?/.source;
+      parts.push(/[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}/.source,
+        picture + '(?:\\u200D' + picture + ')*(?:[\\u{E0020}-\\u{E007E}]+\\u{E007F})?');
+    }
+    if (rules.mentions) parts.push(/(?<![\p{L}\p{N}._])@[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*)*/.source);
+    if (rules.hashtags) parts.push(/#[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*/.source);
+    const letter = /\p{L}\p{M}*/.source;
+    const digit = rules.emojis ? /\p{N}(?!\uFE0F?\u20E3)/.source : /\p{N}/.source;
+    const unit = rules.numbers ? '(?:' + letter + '|' + digit + ')' : letter;
+    const joiners = (rules.apostrophes ? "'’" : '') + (rules.hyphens ? '‐‑-' : '');
+    const run = '(?:' + unit + ')+';
+    parts.push(joiners ? run + '(?:[' + joiners + ']' + run + ')*' : run);
+    const pattern = new RegExp(parts.join('|'), 'gu');
+    patterns.set(flags, pattern);
+    return pattern;
+  }
+
   // Offsets are zero-based UTF-16 indices into the original record, end exclusive.
   function tokenize(text, normalize = true, profile = 'legacy', positions = false, recordId = null) {
     const source = String(text ?? '');
-    const unicode = profile === 'unicode';
+    const unicode = profile !== 'legacy';
     const value = unicode || !normalize ? source : source.normalize('NFKD').toLowerCase();
-    const pattern = unicode ? /\p{L}[\p{L}\p{M}]*/gu : /\p{L}[\p{L}\p{N}'’_-]*/gu;
+    const pattern = unicode ? wordPattern(profile) : /\p{L}[\p{L}\p{N}'’_-]*/gu;
     const tokens = [];
     // Legacy normalization can expand one source character into several units.
     let offsets;
@@ -25,7 +59,7 @@
     }
     for (const match of value.matchAll(pattern)) {
       const word = match[0];
-      const key = unicode ? unicodeKey(word, normalize) : word.replace(/’/g, "'");
+      const key = unicode ? unicodeKey(word, normalize, profile) : word.replace(/’/g, "'");
       if (!positions) { tokens.push(key); continue; }
       const last = match.index + word.length - 1;
       const start = offsets ? offsets[match.index].start : match.index;
@@ -34,12 +68,18 @@
     }
     return tokens;
   }
-  function unicodeKey(word, lower) {
-    const composed = word.normalize('NFC');
+  function unicodeKey(word, lower, profile) {
+    const rules = options(profile);
+    let composed = word.normalize('NFC');
+    if (rules.apostrophes) composed = composed.replace(/’/g, "'");
+    if (rules.hyphens) composed = composed.replace(/[‐‑]/g, '-');
+    if (rules.ignoreDiacritics) {
+      composed = composed.normalize('NFD').replace(/(?=\p{Diacritic})\p{M}/gu, '').normalize('NFC');
+    }
     return lower ? composed.toLowerCase().normalize('NFC') : composed;
   }
   function stopwordKey(word, profile) {
-    return profile === 'unicode' ? unicodeKey(word, true) : word.normalize('NFKD').toLowerCase().replace(/’/g, "'");
+    return profile !== 'legacy' ? unicodeKey(word, true, profile) : word.normalize('NFKD').toLowerCase().replace(/’/g, "'");
   }
   function buildDocuments(posts, mode) {
     // Legacy single-mode callers grouped comments and replies together.
@@ -142,7 +182,7 @@
     if (words.some(word => /\s/u.test(word))) throw new Error('Use one stopword per line, without spaces inside a word.');
     const keys = new Set();
     for (const word of words) {
-      if (profile === 'unicode' && !/^\p{L}[\p{L}\p{M}]*$/u.test(word)) {
+      if (profile !== 'legacy' && (word.match(wordPattern(profile)) || [])[0] !== word) {
         skipped.push(word);
         continue;
       }
@@ -150,5 +190,5 @@
     }
     return keys;
   }
-  return { tokenize, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, parseStopwords };
+  return { options, tokenize, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, parseStopwords };
 });
