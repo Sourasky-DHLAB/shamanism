@@ -30,7 +30,8 @@
     const index = new Map((recovery?.posts || []).map(p => [p.shortcode, p]));
     for (const collection of archive.collections || []) for (const post of collection.posts || []) {
       if (String(collection.username || post.username || '').replace(/^@/, '').toLowerCase() !== ACCOUNT) continue;
-      const r = index.get(post.shortcode || post.id);
+      const r = index.get(post.shortcode || post.id) ||
+        (post.instagramMetadata?.recoveryStatus === 'recovered' ? post.instagramMetadata : null);
       const parsed = captionFields(post.caption || '');
       post.instagramMetadata = {
         ownerUsername: r?.ownerUsername || null,
@@ -38,7 +39,7 @@
         taggedUsers: accounts(r?.taggedUsers),
         mentions: unique([...parsed.mentions, ...(accounts(r?.mentions) || [])]),
         hashtags: unique([...parsed.hashtags, ...(r?.hashtags || []).filter(v => typeof v === 'string').map(v => v.replace(/^#/, ''))]),
-        retrievedAt: r ? recovery.retrievedAt : null,
+        retrievedAt: r?.retrievedAt || (r ? recovery?.retrievedAt : null),
         recoveryStatus: r ? 'recovered' : 'caption-only'
       };
     }
