@@ -33,7 +33,7 @@
     try {
       state.archive = await ArchiveLoader.load();
       await window.PostMetadata?.attach(state.archive);
-      state.posts = flattenArchive(state.archive);
+      state.posts = ArchiveLoader.flatten(state.archive);
       window.ResearchUI?.setPosts(state.posts);
       populateFilters();
       renderStats();
@@ -72,14 +72,8 @@
     window.addEventListener('hashchange', openFromHash);
   }
 
-  function flattenArchive(archive) {
-    return (archive.collections || []).flatMap(collection =>
-      (collection.posts || []).map(post => ({ ...post, collectionId: collection.id, collectionTitle: collection.title }))
-    );
-  }
-
   function populateFilters() {
-    const collections = [...new Map(state.posts.map(p => [p.collectionId, p.collectionTitle])).entries()];
+    const collections = [...state.archive.collections.map(c => [c.id, c.title])];
     for (const [id, title] of collections) els.collection.add(new Option(title, id));
     const types = [...new Set(state.posts.map(p => p.contentType).filter(Boolean))].sort();
     for (const type of types) els.type.add(new Option(type, type));
@@ -92,6 +86,7 @@
   function searchableText(post) {
     return normalize([
       post.caption,
+      ...post.collectionIds,
       window.PostMetadata?.searchText(post),
       window.ResearchUI?.searchText(post),
       post.username,
@@ -116,7 +111,7 @@
       const matchesQuery = terms.every(term => searchableText(post).includes(term));
       return matchesQuery
         && (!window.ResearchUI || window.ResearchUI.matches(post))
-        && (!els.collection.value || post.collectionId === els.collection.value)
+        && (!els.collection.value || post.collectionIds.includes(els.collection.value))
         && (!els.type.value || post.contentType === els.type.value)
         && (!from || date >= from)
         && (!to || date <= to)

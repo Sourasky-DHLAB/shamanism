@@ -13,7 +13,7 @@
 
   async function exportCurrentCollection() {
     const archive = await loadArchive();
-    const posts = flattenArchive(archive).filter(matchesCurrentFilters);
+    const posts = ArchiveLoader.flatten(archive, document.querySelector('#collection-filter')?.value).filter(matchesCurrentFilters);
     const mode = els.exportFormat.value;
     const csv = mode === 'post' ? buildPostCsv(posts) : buildCommentCsv(posts);
     const filename = makeFilename(archive, posts, mode);
@@ -23,16 +23,6 @@
   async function loadArchive() {
     const archive = await ArchiveLoader.load();
     return window.PostMetadata ? window.PostMetadata.attach(archive) : archive;
-  }
-
-  function flattenArchive(archive) {
-    return (archive.collections || []).flatMap(collection =>
-      (collection.posts || []).map(post => ({
-        ...post,
-        collectionId: collection.id,
-        collectionTitle: collection.title
-      }))
-    );
   }
 
   function matchesCurrentFilters(post) {
@@ -50,7 +40,7 @@
 
     return terms.every(term => searchableText(post).includes(term))
       && (!window.ResearchUI || window.ResearchUI.matches(post))
-      && (!collection || post.collectionId === collection)
+      && (!collection || post.collectionIds.includes(collection))
       && (!type || post.contentType === type)
       && (!from || date >= from)
       && (!to || date <= to)
@@ -60,6 +50,7 @@
   function searchableText(post) {
     return normalize([
       post.caption,
+      ...post.collectionIds,
       window.PostMetadata?.searchText(post),
       window.ResearchUI?.searchText(post),
       post.username,
@@ -120,7 +111,6 @@
         post.username,
         post.url,
         post.caption,
-      window.ResearchUI?.searchText(post),
         post.likes,
         post.commentsReported,
         post.commentsPreserved,

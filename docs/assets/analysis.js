@@ -38,7 +38,7 @@
 
     try {
       state.archive = await ArchiveLoader.load();
-      state.posts = flattenArchive(state.archive);
+      state.posts = ArchiveLoader.flatten(state.archive);
       populateFilters();
       if (state.archive.notice) {
         els.notice.textContent = state.archive.notice;
@@ -103,14 +103,8 @@
     });
   }
 
-  function flattenArchive(archive) {
-    return (archive.collections || []).flatMap(collection =>
-      (collection.posts || []).map(post => ({ ...post, collectionId: collection.id, collectionTitle: collection.title }))
-    );
-  }
-
   function populateFilters() {
-    const collections = [...new Map(state.posts.map(p => [p.collectionId, p.collectionTitle])).entries()];
+    const collections = [...state.archive.collections.map(c => [c.id, c.title])];
     for (const [id, title] of collections) els.collection.add(new Option(title, id));
     const types = [...new Set(state.posts.map(p => p.contentType).filter(Boolean))].sort();
     for (const type of types) els.type.add(new Option(type, type));
@@ -134,7 +128,7 @@
     const to = els.to.value ? new Date(`${els.to.value}T23:59:59`) : null;
     return posts.filter(post => {
       const date = new Date(post.datePosted);
-      return (!els.collection.value || post.collectionId === els.collection.value)
+      return (!els.collection.value || post.collectionIds.includes(els.collection.value))
         && (!els.type.value || post.contentType === els.type.value)
         && (!from || date >= from)
         && (!to || date <= to)

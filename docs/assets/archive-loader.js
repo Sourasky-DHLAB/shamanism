@@ -41,9 +41,11 @@ window.ArchiveLoader = (() => {
 
   async function assemble() {
     const archive = await read('data/archive.json');
-    const [helenaReady] = await Promise.all([
+    const [helenaReady, healerReady] = await Promise.all([
       !archive.collections.some(c => c.id === 'helenasoholm') &&
         mediaReady('media/helenasoholm/ready-20261221-v1.png'),
+      !archive.collections.some(c => c.id === 'hwaranghealer') &&
+        mediaReady('media/hwaranghealer/ready-20261221-143.png'),
       expand(archive, 'the.baby.mudang', 'Baby Mudang', 195,
         'data/baby-mudang-20261221.json', 'media/the.baby.mudang/ready-20261221-195.png'),
       expand(archive, 'shaman.mudang', 'Shaman Mudang', 24,
@@ -51,6 +53,23 @@ window.ArchiveLoader = (() => {
       expand(archive, 'shaman.mudang', 'Shaman Mudang', 27,
         'data/shaman-mudang-reels-20261221.json', 'media/shaman.mudang/ready-20261221-27.png')
     ]);
+    if (healerReady) {
+      try {
+        const healer = await read('data/hwaranghealer.json');
+        const baby = archive.collections.find(c => c.id === 'the.baby.mudang');
+        const existing = new Set(archive.collections.flatMap(c => c.posts.map(p => p.id)));
+        if (healer.id !== 'hwaranghealer' || healer.posts.length !== 141 ||
+            new Set(healer.posts.map(p => p.id)).size !== 141 ||
+            healer.posts.some(p => !p.id || existing.has(p.id)) ||
+            new Set(healer.sharedPostIds).size !== 2 ||
+            !healer.sharedPostIds.every(id => baby?.posts.some(p => p.id === id))) {
+          throw new Error('Unexpected Hwarang Healer collection');
+        }
+        archive.collections.push(healer);
+      } catch (error) {
+        archive.notice = [archive.notice, 'Hwarang Healer could not be loaded. Refresh to retry.'].filter(Boolean).join(' ');
+      }
+    }
     if (!helenaReady) return archive;
     try {
       const collection = await read('data/helenasoholm.json');
@@ -64,6 +83,22 @@ window.ArchiveLoader = (() => {
     return archive;
   }
 
-  // Use the same collection snapshot for browsing and CSV export.
-  return { load: () => pending ??= assemble() };
+  // A shared post has one record and can match several collection filters.
+  function flatten(archive, selected = '') {
+    const shared = new Map();
+    for (const c of archive.collections) {
+      for (const id of c.sharedPostIds || []) shared.set(id, c);
+    }
+    return archive.collections.flatMap(c => c.posts.map(post => {
+      const other = shared.get(post.id);
+      const groups = other ? [c, other] : [c];
+      const labels = selected && groups.some(g => g.id === selected)
+        ? groups.filter(g => g.id === selected) : groups;
+      return { ...post, collectionIds: groups.map(g => g.id),
+        collectionId: labels.map(g => g.id).join(' | '),
+        collectionTitle: labels.map(g => g.title).join(' | ') };
+    }));
+  }
+
+  return { load: () => pending ??= assemble(), flatten };
 })();

@@ -4,10 +4,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const read = path => fs.readFileSync('docs/'+path, 'utf8');
 for (const [account, file, files, comments, nested] of [
+  ['hwaranghealer', 'hwaranghealer', 215, 189, 38],
   ['the.baby.mudang', 'baby-mudang', 404, 1569, 904],
   ['shaman.mudang', 'shaman-mudang', 118, 164, 19]
 ]) {
-const data = JSON.parse(read('data/'+file+'-20261221.json'));
+const data = account === 'hwaranghealer' ? JSON.parse(read('data/hwaranghealer.json')).posts : JSON.parse(read('data/'+file+'-20261221.json'));
 
 if (account === 'shaman.mudang') {
   data.push(...JSON.parse(read('data/shaman-mudang-reels-20261221.json')));
@@ -16,7 +17,7 @@ if (account === 'shaman.mudang') {
 
 for (const ready of [false, true]) test(account+' media ready = '+ready, async () => {
   const base = JSON.parse(read('data/archive.json'));
-  const old = base.collections.find(c => c.id === account).posts;
+  const old = base.collections.find(c => c.id === account)?.posts || [];
   const ctx = vm.createContext({
     document: {addEventListener() {}}, setTimeout, clearTimeout, AbortSignal,
     Image: class {
@@ -34,11 +35,23 @@ for (const ready of [false, true]) test(account+' media ready = '+ready, async (
       : '})();'), ctx);
   }
   const archive = await ctx.PostMetadata.attach(await ctx.ArchiveLoader.load());
-  const posts = archive.collections.find(c=>c.id===account).posts;
+  const posts = archive.collections.find(c=>c.id===account)?.posts || [];
   assert(archive.collections.some(c=>c.id==='helenasoholm'));
   const expected = new Set(old.concat(ready ? data : []).map(p=>p.id));
   assert.equal(posts.length,expected.size);
   assert.deepEqual(new Set(posts.map(p=>p.id)),expected);
+  if (account === 'hwaranghealer') {
+    const all = ctx.ArchiveLoader.flatten(archive);
+    assert.equal(all.length, new Set(all.map(p=>p.id)).size);
+    assert.equal(all.filter(p=>p.collectionIds.includes('the.baby.mudang')).length,315);
+    const selected = ctx.ArchiveLoader.flatten(archive, account).filter(p=>p.collectionIds.includes(account));
+    assert.equal(selected.length, ready ? 143 : 0);
+    assert(selected.every(p=>p.collectionId===account));
+    for (const id of ['DQhfZz1kXn0','DK8NcX2Seu5']) {
+      assert.equal(selected.filter(p=>p.id===id).length, ready ? 1 : 0);
+      assert.equal(all.filter(p=>p.id===id).length,1);
+    }
+  }
   if (!ready) return;
   const assets = new Set(), ids = new Set();
   let replies = 0;
