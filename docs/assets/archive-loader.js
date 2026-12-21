@@ -21,28 +21,34 @@ window.ArchiveLoader = (() => {
     });
   }
 
+  async function expand(archive, account, name, count, path, marker) {
+    const collection = archive.collections.find(c => c.id === account);
+    if (!collection || !await mediaReady(marker)) return;
+    try {
+      const additions = await read(path);
+      if (!Array.isArray(additions) || additions.length !== count ||
+          new Set(additions.map(p => p.id)).size !== count ||
+          additions.some(p => !p.id || p.username !== collection.username)) {
+        throw new Error('Unexpected posts for ' + name);
+      }
+      const existing = new Set(collection.posts.map(p => p.id));
+      collection.posts = collection.posts.concat(additions.filter(p => !existing.has(p.id)))
+        .sort((a, b) => Date.parse(b.datePosted) - Date.parse(a.datePosted));
+    } catch (error) {
+      archive.notice = [archive.notice, 'Additional ' + name + ' posts could not be loaded. Refresh to retry.'].filter(Boolean).join(' ');
+    }
+  }
+
   async function assemble() {
     const archive = await read('data/archive.json');
-    const baby = archive.collections.find(c => c.id === 'the.baby.mudang');
-    const [helenaReady, babyReady] = await Promise.all([
+    const [helenaReady] = await Promise.all([
       !archive.collections.some(c => c.id === 'helenasoholm') &&
         mediaReady('media/helenasoholm/ready-20261221-v1.png'),
-      baby && mediaReady('media/the.baby.mudang/ready-20261221-195.png')
+      expand(archive, 'the.baby.mudang', 'Baby Mudang', 195,
+        'data/baby-mudang-20261221.json', 'media/the.baby.mudang/ready-20261221-195.png'),
+      expand(archive, 'shaman.mudang', 'Shaman Mudang', 24,
+        'data/shaman-mudang-20261221.json', 'media/shaman.mudang/ready-20261221-24.png')
     ]);
-    if (babyReady) {
-      try {
-        const additions = await read('data/baby-mudang-20261221.json');
-        if (additions.length !== 195 || new Set(additions.map(p => p.id)).size !== 195 ||
-            additions.some(p => !p.id || p.username !== baby.username)) {
-          throw new Error('Unexpected Baby Mudang posts');
-        }
-        const existing = new Set(baby.posts.map(p => p.id));
-        baby.posts = baby.posts.concat(additions.filter(p => !existing.has(p.id)))
-          .sort((a, b) => Date.parse(b.datePosted) - Date.parse(a.datePosted));
-      } catch (error) {
-        archive.notice = [archive.notice, 'Additional Baby Mudang posts could not be loaded. Refresh to retry.'].filter(Boolean).join(' ');
-      }
-    }
     if (!helenaReady) return archive;
     try {
       const collection = await read('data/helenasoholm.json');

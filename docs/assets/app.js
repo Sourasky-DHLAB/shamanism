@@ -351,6 +351,8 @@
     return `<li class="comment">
       <div class="comment-head"><strong>${comment.userUrl ? `<a href="${escapeAttr(comment.userUrl)}" target="_blank" rel="noopener">@${escapeHtml(comment.username)}</a>` : `@${escapeHtml(comment.username)}`}</strong><time datetime="${escapeAttr(comment.date)}">${formatDateTime(comment.date)}</time></div>
       <p>${highlight(comment.text, state.query)}</p>
+      ${comment.media?.type === 'GIF' && comment.media.localPath?.startsWith('media/') ?
+        `<img loading="lazy" style="max-width:100%;height:auto" alt="GIF comment by @${escapeAttr(comment.username)}" src="${escapeAttr(ArchiveMedia.url(comment.media.localPath))}">` : ''}
       <small>♥ ${formatNumber(comment.likes)} · ${formatNumber(comment.repliesReported)} replies reported</small>
       ${comment.replies?.length ? `<ul class="comment-replies">${comment.replies.map(renderComment).join('')}</ul>` : ''}
     </li>`;

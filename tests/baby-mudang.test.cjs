@@ -3,17 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const read = path => fs.readFileSync('docs/'+path, 'utf8');
-const data = JSON.parse(read('data/baby-mudang-20261221.json'));
-const account = 'the.baby.mudang';
+for (const [account, file, files, comments, nested] of [
+  ['the.baby.mudang', 'baby-mudang', 404, 1569, 904],
+  ['shaman.mudang', 'shaman-mudang', 63, 114, 11]
+]) {
+const data = JSON.parse(read('data/'+file+'-20261221.json'));
 
-for (const ready of [false, true]) test('Baby Mudang media ready = '+ready, async () => {
+for (const ready of [false, true]) test(account+' media ready = '+ready, async () => {
   const base = JSON.parse(read('data/archive.json'));
   const old = base.collections.find(c => c.id === account).posts;
   const ctx = vm.createContext({
     document: {addEventListener() {}}, setTimeout, clearTimeout, AbortSignal,
     Image: class {
       set src(url) {
-        this.naturalWidth = this.naturalHeight = url.includes('/helenasoholm/') || ready ? 1 : 0;
+        this.naturalWidth = this.naturalHeight = !url.includes('/'+account+'/') || ready ? 1 : 0;
         this.onload();
       }
     },
@@ -38,7 +41,7 @@ for (const ready of [false, true]) test('Baby Mudang media ready = '+ready, asyn
     const p = posts.find(x=>x.id===source.id);
     assert.equal(p.instagramMetadata.recoveryStatus,'recovered');
     const html = ctx.render(p);
-    for (const path of [p.thumbnailUrl,...p.media.map(m=>m.localPath)]) {
+    for (const path of [p.thumbnailUrl,...p.media.map(m=>m.localPath), ...p.comments.filter(c=>c.media).map(c=>c.media.localPath)]) {
       assert(path.startsWith('media/'+account+'/'));
       assets.add(path);
       assert(html.includes('https://d3ond2bpn3cm3y.cloudfront.net/'+path.slice(6)));
@@ -57,7 +60,8 @@ for (const ready of [false, true]) test('Baby Mudang media ready = '+ready, asyn
       }
     }
   }
-  assert.equal(assets.size,404);
-  assert.equal(ids.size,1569);
-  assert.equal(replies,904);
+  assert.equal(assets.size,files);
+  assert.equal(ids.size,comments);
+  assert.equal(replies,nested);
 });
+}
