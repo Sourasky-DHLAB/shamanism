@@ -47,7 +47,9 @@ window.ArchiveLoader = (() => {
       expand(archive, 'the.baby.mudang', 'Baby Mudang', 195,
         'data/baby-mudang-20261221.json', 'media/the.baby.mudang/ready-20261221-195.png'),
       expand(archive, 'shaman.mudang', 'Shaman Mudang', 24,
-        'data/shaman-mudang-20261221.json', 'media/shaman.mudang/ready-20261221-24.png')
+        'data/shaman-mudang-20261221.json', 'media/shaman.mudang/ready-20261221-24.png'),
+      expand(archive, 'shaman.mudang', 'Shaman Mudang', 27,
+        'data/shaman-mudang-reels-20261221.json', 'media/shaman.mudang/ready-20261221-27.png')
     ]);
     if (!helenaReady) return archive;
     try {

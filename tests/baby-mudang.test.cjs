@@ -5,9 +5,14 @@ const vm = require('node:vm');
 const read = path => fs.readFileSync('docs/'+path, 'utf8');
 for (const [account, file, files, comments, nested] of [
   ['the.baby.mudang', 'baby-mudang', 404, 1569, 904],
-  ['shaman.mudang', 'shaman-mudang', 63, 114, 11]
+  ['shaman.mudang', 'shaman-mudang', 118, 164, 19]
 ]) {
 const data = JSON.parse(read('data/'+file+'-20261221.json'));
+
+if (account === 'shaman.mudang') {
+  data.push(...JSON.parse(read('data/shaman-mudang-reels-20261221.json')));
+  assert.equal(new Set(data.map(p => p.id)).size, 51);
+}
 
 for (const ready of [false, true]) test(account+' media ready = '+ready, async () => {
   const base = JSON.parse(read('data/archive.json'));
