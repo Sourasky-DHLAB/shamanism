@@ -36,7 +36,7 @@ jobs:
                   stage='load live archive'
                   with page.expect_response('**/data/archive.json') as response:
                       page.goto('https://sourasky-dhlab.github.io/shamanism/', wait_until='domcontentloaded')
-                  raw=response.value.body()
+                  raw=page.request.get('https://sourasky-dhlab.github.io/shamanism/data/archive.json').body()
                   assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='34fb8a26a17f580c2e49de71de9905f4d159eb86'
                   stage='select collection'
                   page.select_option('#collection-filter',account)
@@ -124,7 +124,7 @@ jobs:
     needs: browser
     if: always()
     runs-on: ubuntu-latest
-    name: "Baby ${{ needs.browser.outputs.bad }} / ${{ needs.browser.outputs.threads }} / ${{ needs.browser.outputs.media }} / ${{ needs.browser.outputs.failure }}"
+    name: "Baby ${{ needs.browser.outputs.threads }} / ${{ needs.browser.outputs.media }} / ${{ needs.browser.outputs.failure }} / ${{ needs.browser.outputs.bad }}"
     steps:
       - run: echo 'See browser job for verification status.'
   shaman:
@@ -158,7 +158,7 @@ jobs:
                   stage='load live archive'
                   with page.expect_response('**/data/archive.json') as response:
                       page.goto('https://sourasky-dhlab.github.io/shamanism/', wait_until='domcontentloaded')
-                  raw=response.value.body()
+                  raw=page.request.get('https://sourasky-dhlab.github.io/shamanism/data/archive.json').body()
                   assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='34fb8a26a17f580c2e49de71de9905f4d159eb86'
                   stage='select collection'
                   page.select_option('#collection-filter',account)
@@ -246,6 +246,6 @@ jobs:
     needs: shaman
     if: always()
     runs-on: ubuntu-latest
-    name: "Shaman ${{ needs.shaman.outputs.bad }} / ${{ needs.shaman.outputs.threads }} / ${{ needs.shaman.outputs.media }} / ${{ needs.shaman.outputs.failure }}"
+    name: "Shaman ${{ needs.shaman.outputs.threads }} / ${{ needs.shaman.outputs.media }} / ${{ needs.shaman.outputs.failure }} / ${{ needs.shaman.outputs.bad }}"
     steps:
       - run: echo 'See shaman job for verification status.'
