@@ -1,0 +1,122 @@
+name: Live Helena archive verification
+on:
+  push:
+    branches: ['audit/helena-live']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      threads: ${{ steps.check.outputs.threads }}
+      media: ${{ steps.check.outputs.media }}
+      failure: ${{ steps.check.outputs.failure }}
+    steps:
+      - run: python -m pip install playwright==1.61.0
+      - id: check
+        name: Verify deployed archive and AWS media in Chrome
+        run: |
+          python - <<'PY'
+          import os, hashlib, json, re, traceback
+          from playwright.sync_api import sync_playwright
+          def report(key,value):
+              print(key,value,flush=True)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(key+'='+value,file=f)
+          stage='launch'
+          try:
+              with sync_playwright() as pw:
+                  b=pw.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required'])
+                  page=b.new_page()
+                  page.set_default_timeout(35000)
+                  stage='load live archive'
+                  with page.expect_response('**/data/helenasoholm.json') as response:
+                      page.goto('https://sourasky-dhlab.github.io/shamanism/', wait_until='domcontentloaded')
+                  raw=response.value.body()
+                  assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='ce8d61dd10123c5567144a179f9c5bba04c74615'
+                  stage='select collection'
+                  page.select_option('#collection-filter','helenasoholm')
+                  posts=json.loads(raw)['posts']
+                  assert len(posts)==408
+                  stage='inspect rendered threads'
+                  check=r"""() => {
+                  const data=window.liveData, urls=new Map(), errors=[], badMedia=[];
+                  let roots=0,replies=0;
+                  const norm=s=>s.replace(/\r\n?/g,'\n');
+                  const item=n=>[n.querySelector(':scope > .comment-head strong').textContent,n.querySelector(':scope > .comment-head time').dateTime,n.querySelector(':scope > p').textContent];
+                  const expected=c=>['@'+c.username,c.date,norm(c.text)];
+                  for(const p of data){
+                    history.replaceState(null,'','#post='+p.id);
+                    window.dispatchEvent(new HashChangeEvent('hashchange'));
+                    const dialog=document.querySelector('#post-dialog[open]');
+                    const nodes=Array.from(dialog.querySelectorAll('.comment-list > li'));
+                    const actual=nodes.map(n=>[item(n),Array.from(n.querySelectorAll(':scope > .comment-replies > li'),item)]);
+                    const want=p.comments.filter(c=>!c.parentCommentId).map(c=>[expected(c),p.comments.filter(x=>x.parentCommentId===c.id).map(expected)]);
+                    if(JSON.stringify(actual)!==JSON.stringify(want)||dialog.querySelectorAll('li.comment').length!==p.comments.length) errors.push(p.id);
+                    roots+=actual.length;replies+=actual.reduce((n,x)=>n+x[1].length,0);
+                    const gallery=Array.from(dialog.querySelectorAll('.media-gallery figure'));
+                    if(gallery.length!==p.media.length)badMedia.push(p.id);
+                    gallery.forEach((f,i)=>{
+                       const vid=f.querySelector('video'),src=f.querySelector('source,img').src;
+                       const base='https://d3ond2bpn3cm3y.cloudfront.net/';
+                       if(src!==base+p.media[i].localPath.slice(6)||!src.startsWith(base+'helenasoholm/'))badMedia.push(p.id);
+                       urls.set(src,vid?'video':'image');
+                       if(vid){if(vid.poster!==base+p.thumbnailUrl.slice(6))badMedia.push(p.id);urls.set(vid.poster,'poster')}
+                    });
+                  }
+                  return {roots,replies,errors,badMedia,assets:Array.from(urls)};
+                  }"""
+                  page.evaluate('posts=>{window.liveData=posts}',posts)
+                  result=page.evaluate(check)
+                  report('threads',f"408 posts | {result['roots']} roots | {result['replies']} replies | {len(result['errors'])} thread errors | {len(result['badMedia'])} gallery errors")
+                  print('Post IDs with issues',result['errors'],result['badMedia'])
+                  stage='media checks'
+                  page.reload(wait_until='domcontentloaded')
+                  probe=r"""async assets=>{
+                    async function test([url,kind]){
+                      const el=kind==='video'?document.createElement('video'):new Image();
+                      const run=new Promise(resolve=>{
+                        const timer=setTimeout(()=>finish('timeout'),30000);
+                        function finish(reason){clearTimeout(timer);resolve(reason)}
+                        el.onerror=()=>finish('error');
+                        if(kind==='video'){
+                          el.muted=true;el.preload='auto';
+                          el.onloadedmetadata=()=>{if(el.duration>0&&isFinite(el.duration))el.currentTime=el.duration*0.5;else finish('duration')};
+                          el.onseeked=()=>{if(el.videoWidth>0&&el.videoHeight>0&&el.readyState>=2)finish('');else finish('frame')};
+                          el.src=url;
+                        }else{
+                          el.src=url;
+                          el.decode().then(()=>finish(el.naturalWidth>0&&el.naturalHeight>0?'':'size'),()=>finish('decode'));
+                        }
+                      });
+                      const status=await run;
+                      if(kind==='video'){el.removeAttribute('src');el.load()}
+                      return status;
+                    }
+                    return Promise.all(assets.map(test))
+                  }"""
+                  pending=result['assets']
+                  for attempt in range(2):
+                      failed=[]
+                      for i in range(0,len(pending),8):
+                          group=pending[i:i+8]
+                          states=page.evaluate(probe,group)
+                          failed.extend(x for x,state in zip(group,states) if state)
+                      pending=failed
+                      if not pending:break
+                  stats=[f"{sum(v==k for u,v in result['assets'] if [u,v] not in pending)}/{sum(v==k for u,v in result['assets'])} {k}" for k in ['image','poster','video']]
+                  report('media',' | '.join(stats)+' | Failed: '+','.join(u.split('/')[-1] for u,k in pending)[:115])
+                  stage='final validation'
+                  assert not pending and len(result['assets'])==750 and not result['errors'] and not result['badMedia'] and result['roots']==1165 and result['replies']==958
+                  b.close()
+          except Exception as e:
+              report('failure',stage+' '+type(e).__name__+' line '+str(traceback.extract_tb(e.__traceback__)[0].lineno))
+              raise
+          PY
+  results:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    name: "${{ needs.browser.outputs.threads }} / ${{ needs.browser.outputs.media }} / ${{ needs.browser.outputs.failure }}"
+    steps:
+      - run: echo 'See browser job for verification status.'
