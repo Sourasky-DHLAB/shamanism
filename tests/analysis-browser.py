@@ -25,6 +25,7 @@ def run():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/data/archive.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps(archive)))
+        page.route('**/helenasoholm/ready-20261221-v1.png', lambda r: r.abort())
         page.goto(f'http://127.0.0.1:{server.server_port}/analysis.html')
         expect(page.locator('#summary')).to_contain_text('Text records')
         row = page.locator('#frequency-output tbody tr').filter(has=page.get_by_role('cell', name='mudang', exact=True))

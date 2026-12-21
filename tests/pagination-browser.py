@@ -27,6 +27,7 @@ def run():
         page.route('**/data/archive.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps(archive)))
         page.route('**/data/the-baby-mudang-metadata.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps({'account':'the.baby.mudang','posts':[]})))
         page.route('https://d3ond2bpn3cm3y.cloudfront.net/**', lambda r: r.fulfill(content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'))
+        page.route('**/helenasoholm/ready-20261221-v1.png', lambda r: r.abort())
         page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
         expect(page.locator('.post-card img').first).to_have_attribute('src', 'https://d3ond2bpn3cm3y.cloudfront.net/the.baby.mudang/test.jpg')
         expect(page.locator('.post-card')).to_have_count(24)
