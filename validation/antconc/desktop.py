@@ -208,7 +208,7 @@ try:
         return ','.join(actual)
     def start_gram(n):
         global stage
-        config = configure([n,0,1,1])
+        config = configure([n,0,1,None])
         output('ng',config)
         stage = 'gram '+str(n)
         next(x for x in window().descendants(control_type='Button')
@@ -230,28 +230,36 @@ try:
     def output(name,v):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
     switch('collocate')
+    stage = 'collocate thresholds'
     send_keys('^t')
     time.sleep(2)
-    def inspect():
-        w=window()
-        parts=[]
-        for x in w.descendants():
-            k=x.element_info.control_type
-            if k not in ('Text','Button','ComboBox','CheckBox','TreeItem','RadioButton') or not x.is_visible(): continue
-            r=x.rectangle()
-            title=x.window_text().strip()
-            if k=='ComboBox' or re.search('collocate|likelihood|effect|threshold|all values|apply|ok|restore',title,re.I):
-                parts.append(k[0]+str(r.top)+' '+title[:26])
-        return ' '.join(parts)
-    for x in window().descendants():
-        if x.is_visible() and x.window_text().lower() in ('collocate','collocate settings','collocate tool'):
-            x.click_input()
-            time.sleep(1)
-            break
-    v=inspect()
-    report(v[:190])
-    output('layout',re.sub('[^a-zA-Z0-9 ,.-]',' ',v[190:370]))
-    output('ng',re.sub('[^a-zA-Z0-9 ,.-]',' ',v[370:550]))
+    dlg=window()
+    if not any('Collocate Settings' in x.window_text() for x in dlg.descendants(control_type='Text')):
+        raise RuntimeError('wrong settings panel')
+    combos=sorted([x for x in dlg.descendants(control_type='ComboBox') if x.is_visible()],
+                  key=lambda x:x.rectangle().top)
+    if len(combos)!=5: raise RuntimeError('unexpected settings')
+    for idx in [2,4]:
+        combos[idx].click_input()
+        time.sleep(.4)
+        send_keys('{HOME}{ENTER}')
+        time.sleep(.6)
+    next(x for x in dlg.descendants(control_type='Button')
+         if x.is_visible() and x.window_text().replace('&','')=='Apply').invoke()
+    time.sleep(2)
+    if window().handle == dlg.handle:
+        send_keys('{ESC}')
+        time.sleep(1)
+    output('layout',str(screen)+' '+configure([4,4,1,None]))
+    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
+        query(term,f'c{i}.txt')
+    switch('ngram')
+    edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
+    edit.click_input()
+    send_keys('^a{BACKSPACE}')
+    for n in [2,3,4,5]:
+        start_gram(n)
+    report('Saved four sequence and five collocate tables')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
