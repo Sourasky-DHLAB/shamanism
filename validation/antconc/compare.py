@@ -27,7 +27,7 @@ def table(path):
     return [row for row in csv.reader(data.splitlines(), delimiter='\t', quoting=csv.QUOTE_NONE) if any(row)]
 
 
-def word_list(path):
+def word_list(path, normalized=None):
     rows = table(path)
     def column(header, names):
         return next((i for i, value in enumerate(header) if value in names), None)
@@ -50,6 +50,8 @@ def word_list(path):
         if key in result:
             raise ValueError('Repeated exact Word entry '+ascii(key)+' '+str(row))
         result[key] = [int(row[freq]),int(row[span])]
+        if normalized is not None:
+            normalized[key] = (float(row[header.index('normfreq')]), float(row[header.index('normrange')]))
     if not result:
         raise ValueError('No AntConc words')
     return result
@@ -79,25 +81,39 @@ def main(desktop):
         for metric, value in expected.items():
             check = maps if isinstance(value,dict) else compare
             check('archive', mode+'/'+metric, value, archive[mode][metric])
-    baseline = reference['baseline']
+    baseline = reference['antconc']
     summary = [f'JS-Py diff {len(diffs)}']
     if desktop:
-        words = word_list(OUT/'word.txt')
+        normalized = {}
+        words = word_list(OUT/'word.txt', normalized)
         original = len(diffs)
         maps('AntConc','frequency and range',{t:v[:2] for t,v in baseline['words'].items()},words)
         summary.append(f'Word {len(words)} types {sum(v[0] for v in words.values())} tokens diff {len(diffs)-original}')
+        # AntConc exports a range fraction. Archive displays a percentage.
+        # Record normalized discrepancies separately from the raw tokenization checks.
+        with (OUT/'rates.csv').open('w',encoding='utf-8-sig',newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(['Term','Python per million','AntConc NormFreq','Python range fraction','AntConc NormRange'])
+            rates = ranges = 0
+            for term in sorted(set(words) & set(baseline['words'])):
+                per_million, percent = baseline['words'][term][2:]
+                rate, fraction = normalized[term]
+                rates += abs(rate - per_million) > 0.00050001
+                ranges += abs(fraction - percent/100) > 0.00050001
+                writer.writerow([term,per_million,rate,percent/100,fraction])
+        summary.append(f'Rate diffs {rates},{ranges}')
         for q, file in [('mudang','hits.txt'),('beautiful','beautiful.txt'),('ritual','ritual.txt'),
                         ('go go','overlap.txt'),('무당','korean.txt'),('spirit world','phrase.txt'),
                         ('beautiful beautiful','repeat.txt'),('boundary marker','boundary.txt')]:
             hits = concordance(OUT/file,baseline['streams'])
             expected = Counter(row[0] for row in baseline['hits'][q])
             maps('AntConc','KWIC/'+q,expected,hits)
-            summary.append(f'{q} {sum(hits.values())}/{sum(expected.values())}')
+            summary.append(f'{file.split(".")[0]} {sum(hits.values())}/{sum(expected.values())}')
     with (OUT/'differences.csv').open('w',encoding='utf-8-sig',newline='') as f:
         writer = csv.writer(f)
         writer.writerow(['Engine','Check','Python expected','Observed'])
         writer.writerows(diffs)
-    message = ' / '.join(summary)
+    message = ' '.join(summary)
     (OUT/'summary.txt').write_text(message+'\n',encoding='utf-8')
     print(message, diffs[:5])
     return message

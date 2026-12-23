@@ -5,6 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, () => {
   'use strict';
   const profiles = {
+    antconc443: {},
     unicode: {},
     linguistic: { hyphens: true, apostrophes: true },
     social: { hyphens: true, apostrophes: true, numbers: true, hashtags: true, mentions: true, emojis: true }
@@ -15,6 +16,8 @@
   }
 
   function wordPattern(profile) {
+    // AntConc 4.4.3 default observed on the controlled corpus. Marks break letter runs.
+    if (profile === 'antconc443') return /\p{L}+/gu;
     const rules = options(profile);
     const flags = ['hyphens','apostrophes','numbers','hashtags','mentions','emojis'].map(k => +!!rules[k]).join('');
     if (patterns.has(flags)) return patterns.get(flags);
@@ -69,6 +72,7 @@
     return tokens;
   }
   function unicodeKey(word, lower, profile) {
+    if (profile === 'antconc443') return lower ? word.toLowerCase() : word;
     const rules = options(profile);
     let composed = word.normalize('NFC');
     if (rules.apostrophes) composed = composed.replace(/’/g, "'");

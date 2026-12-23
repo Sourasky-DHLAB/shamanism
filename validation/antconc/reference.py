@@ -8,7 +8,7 @@ OUT = Path('evidence')
 CASES = json.loads(Path(__file__).with_name('cases.json').read_text(encoding='utf-8'))
 
 
-def tokens(text, sensitive=False):
+def tokens(text, sensitive=False, letters_only=False):
     # A combining mark extends an existing word but cannot start one.
     start = None
     units = 0
@@ -17,20 +17,20 @@ def tokens(text, sensitive=False):
         if category == 'L':
             if start is None:
                 start, offset = i, units
-        elif start is not None and category != 'M':
+        elif start is not None and (letters_only or category != 'M'):
             original = text[start:i]
-            key = ud.normalize('NFC', original)
+            key = original if letters_only else ud.normalize('NFC', original)
             if not sensitive:
-                key = ud.normalize('NFC', key.lower())
+                key = key.lower() if letters_only else ud.normalize('NFC', key.lower())
             yield [key, offset, units, original]
             start = None
         units += 2 if ord(char) > 65535 else 1
 
 
-def analyze(files, sensitive=False, exclude=()):
-    streams = {name: list(tokens(text, sensitive)) for name, text in files.items() if text.strip()}
+def analyze(files, sensitive=False, exclude=(), letters_only=False):
+    streams = {name: list(tokens(text, sensitive, letters_only)) for name, text in files.items() if text.strip()}
     counts, ranges, pairs = Counter(), Counter(), Counter()
-    queries = {q: [t[0] for t in tokens(q, sensitive)] for q in CASES['queries']}
+    queries = {q: [t[0] for t in tokens(q, sensitive, letters_only)] for q in CASES['queries']}
     hits = {q: [] for q in queries}
     total = 0
     for name, stream in streams.items():
@@ -68,7 +68,14 @@ if __name__ == '__main__':
     docs = {f.name:f.read_text(encoding='utf-8') for f in sorted((OUT/'corpus').glob('*.txt'))}
     assert list(docs.values()) == [text for _,text in CASES['records']]
     result = dict(baseline=analyze(docs), case=analyze(docs,True), filtered=analyze(docs,exclude=CASES['exclude']))
+    result.update(antconc=analyze(docs,letters_only=True),
+                  antconcCase=analyze(docs,True,letters_only=True),
+                  antconcFiltered=analyze(docs,exclude=CASES['exclude'],letters_only=True))
     check(result)
+    target = result['antconc']
+    assert target['total'] == 91 and len(target['words']) == 49
+    assert target['words']['무당'][:2] == [2,2] and target['words']['무당'][:2] == [1,1]
+    assert target['words']['café'][:2] == [2,1] and target['words']['cafe'][:2] == [1,1]
     (OUT/'python.json').write_text(json.dumps(result,ensure_ascii=False,indent=2), encoding='utf-8')
     for mode, data in result.items():
         print(mode, data['records'],data['total'],data['retained'],len(data['words']))

@@ -1,8 +1,8 @@
-name: AntConc 3E.1
+name: AntConc 3E.2
 on:
   push:
-    branches: [experiment/antconc-3e1]
-    paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**']
+    branches: [experiment/antconc-3e2]
+    paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**', 'docs/assets/analysis-records.js']
 permissions:
   contents: read
 jobs:
