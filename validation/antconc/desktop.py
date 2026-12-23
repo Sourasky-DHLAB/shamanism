@@ -67,14 +67,22 @@ try:
     time.sleep(2)
     items = [x for x in window().descendants(control_type='ListItem')
              if re.match(r'^\d\d_', x.window_text())]
-    if len(items) != len(files):
-        raise RuntimeError(f'File picker exposes {len(items)} of {len(files)}')
+    # UI Automation only exposes the visible part of a virtualized list.
+    if not items: raise RuntimeError('No fixture files visible')
     items[0].click_input()
     send_keys('^a')
     time.sleep(1)
-    selected = sum(x.is_selected() for x in items)
-    if selected != len(files):
-        raise RuntimeError(f'Only {selected} selected')
+    send_keys('%n')
+    time.sleep(.5)
+    send_keys('^a^c')
+    time.sleep(.5)
+    win32clipboard.OpenClipboard()
+    try:
+        picked = win32clipboard.GetClipboardData()
+    finally:
+        win32clipboard.CloseClipboard()
+    if any(f.name not in picked for f in files):
+        raise RuntimeError('Picker selection count '+str(picked.count('.txt')))
     send_keys('{ENTER}')
     time.sleep(6)
     stage = 'target'
