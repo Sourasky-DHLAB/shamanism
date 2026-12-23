@@ -173,3 +173,35 @@ test('word filters and sorting preserve original ranks and CSV covers all matchi
   assert(!csv.includes('"other"'));
   assert.equal(rows[0].term,'word1');
 });
+
+test('KWIC covers all occurrences and preserves overlapping phrases across pages', () => {
+  const docs = Array.from({length:105}, (_,id) => ({id,recordId:'same',text:'go go go'}));
+  const lines = A.kwic(docs,'go go',3,false);
+  assert.equal(lines.length,210);
+  assert.equal(new Set(lines.map(x=>x.doc)).size,105);
+  assert.equal(lines.at(-1).position,1);
+  assert.equal(lines.at(-1).number,210);
+  assert.equal(A.kwicCsv(lines).trim().split('\r\n').length,211);
+  const sample = A.kwicView(lines,'archive',40,'class');
+  assert.equal(new Set(sample).size,40);
+  assert.deepEqual(sample,A.kwicView(lines,'archive',40,'class'));
+  assert.notDeepEqual(sample,A.kwicView(lines,'archive',40,'other'));
+  assert.deepEqual(new Set(A.kwicView(lines,'right',40,'class')),new Set(sample));
+  assert.equal(A.kwicView(lines,'archive',0).length,210);
+  assert.equal(A.kwicView(lines,'archive',999).length,210);
+});
+
+test('KWIC sorts by nearest left and right tokens with stable archive order', () => {
+  const docs = ['a Zed Go beta','b amy go zulu','z Amy go alpha'].map(text=>({text}));
+  const hits = A.kwic(docs,'go',4,false);
+  assert.deepEqual(A.kwicView(hits,'left').map(x=>x.number),[2,3,1]);
+  assert.deepEqual(A.kwicView(hits,'right').map(x=>x.number),[3,1,2]);
+  assert.deepEqual(hits.map(x=>x.number),[1,2,3]);
+});
+
+test('KWIC CSV preserves multilingual context, quotes, line breaks and guards spreadsheet formulas', () => {
+  const hits = A.kwic([{text:'=1, "무당"\n@Name.abc here',recordId:'c1',sourceType:'Reply'}], '@name.abc',3,false,Infinity,'social');
+  const csv = A.kwicCsv(hits);
+  assert(csv.includes('"Reply","c1"'));
+  assert(csv.includes('"\'=1, ""무당""\n","\'@Name.abc"," here"'));
+});

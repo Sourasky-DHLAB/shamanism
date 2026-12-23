@@ -100,7 +100,7 @@
 
     .word-controls { display:grid; grid-template-columns: 2fr repeat(3,1fr); gap:10px; }
     .word-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; font-size:14px; }
-    #word-page { width:5em; padding:6px; font:inherit; }
+    #word-page, #kwic-page { width:5em; padding:6px; font:inherit; }
     #frequency th button { background:transparent; color:inherit; padding:4px 0; white-space:nowrap; }
     #frequency th[aria-sort=ascending] button::after { content:" ↑"; }
     #frequency th[aria-sort=descending] button::after { content:" ↓"; }
@@ -235,6 +235,12 @@
       z-index: 1;
     }
 
+    .kwic-search { display:flex; align-items:end; gap:12px; }
+    .kwic-search .field { flex:1; margin:0; }
+    #kwic button[hidden] { display:none; }
+    #kwic button:disabled { opacity:.5; cursor:default; }
+    #kwic-output { overflow-wrap:anywhere; }
+    #word-rows button { background:none; color:#215e52; text-decoration:underline; font:inherit; padding:0; display:inline; overflow-wrap:anywhere; }
     .kwic-item {
       border: 1px solid rgba(0, 0, 0, 0.10);
       border-radius: 14px;
@@ -436,11 +442,6 @@
           </div>
         </div>
 
-        <div class="field">
-          <span>KWIC term</span>
-          <input id="kwic-term" type="text" placeholder="Type a word or phrase">
-        </div>
-
         <div class="actions">
           <button id="run-btn" type="button">Run analysis</button>
           <button id="clear-btn" type="button" class="secondary">Reset all filters</button>
@@ -471,7 +472,7 @@
               <span role="status" id="word-status"></span>
               <button type="button" id="word-export" disabled>Export all matches (CSV)</button>
             </div>
-            <p class="muted">Click a heading to sort. Rank follows descending frequency before table filters. The CSV includes every matching page.</p>
+            <p class="muted">Click a term to see all its KWIC hits. Click a heading to sort. Rank follows descending frequency before table filters. The CSV includes every matching page.</p>
             <div class="table-wrap">
               <table aria-label="Word frequencies">
                 <thead><tr>
@@ -502,16 +503,41 @@
         </section>
 
         <section id="kwic" class="panel" aria-label="KWIC">
+          <form class="kwic-search" id="kwic-search">
+            <label class="field"><span>KWIC word or phrase</span>
+              <input id="kwic-term" type="search" dir="auto" placeholder="Type a word or phrase" required>
+            </label>
+            <button type="submit">Find all</button>
+          </form>
+          <p class="muted">Matches follow the current token rules and stay within one record. Stopwords remain searchable. Left and right sorting use the nearest token on that side.</p>
+          <div class="word-controls">
+            <label class="field"><span>Order</span><select id="kwic-sort"><option value="archive">Archive order</option><option value="left">Left context</option><option value="right">Right context</option></select></label>
+            <label class="field"><span>Rows per page</span><select id="kwic-size"><option>25</option><option selected>50</option><option>100</option><option>250</option></select></label>
+            <label class="field"><span>Sample size</span><input type="number" min="0" value="0" id="kwic-sample"></label>
+            <label class="field"><span>Seed</span><input id="kwic-seed" type="text" maxlength="100" value="1"></label>
+          </div>
+          <p class="muted">Use 0 for all hits. A positive size samples hits without replacement. The same seed and ordered results reproduce the sample.</p>
+          <div class="word-nav">
+            <strong id="kwic-total" role="status"></strong>
+            <button type="button" id="kwic-export" disabled>Export all hits (CSV)</button>
+            <button type="button" class="secondary" id="kwic-export-sample" hidden>Export sample (CSV)</button>
+          </div>
+          <details class="muted"><summary>CSV format</summary>Each row contains one occurrence with record identifiers, original context and zero-based UTF-16 offsets. A leading apostrophe protects spreadsheet cells starting with =, +, - or @. Import ID columns as text to preserve long identifiers.</details>
+          <nav class="word-nav" aria-label="KWIC pages">
+            <button type="button" class="secondary" id="kwic-prev" disabled>Previous</button>
+            <label>Page <input type="number" id="kwic-page" min="1" value="1"> of <span id="kwic-pages">1</span></label>
+            <button type="button" class="secondary" id="kwic-next" disabled>Next</button>
+          </nav>
           <div id="kwic-output"></div>
         </section>
       </main>
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=words3ab" defer></script>
+  <script src="assets/analysis-records.js?v=kwic3c" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=words3ab" defer></script>
+  <script src="assets/analysis.js?v=kwic3c" defer></script>
 </body>
 </html>
 

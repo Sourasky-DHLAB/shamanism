@@ -69,9 +69,9 @@ def run():
         expect(row).to_have_count(0)
         page.locator('#source-replies').check()
         expect(row.locator('td')).to_have_text(['1', 'mudang', '5', '454,545.45', '1', '100.00%'])
-        page.locator('#kwic-term').fill('beautiful')
-        page.locator('#run-btn').click()
         page.locator('[data-panel=kwic]').click()
+        page.locator('#kwic-term').fill('beautiful')
+        page.locator('#kwic-term').press('Enter')
         expect(page.locator('.kwic-item')).to_have_count(3)
         for line in page.locator('.kwic-line').all():
             expect(line).to_have_text('beautiful')
@@ -101,9 +101,9 @@ def run():
         page.locator('#window-size').fill('4')
         page.locator('#run-btn').click()
         expect(page.locator('#collocation-output')).to_contain_text('distant')
-        page.locator('#kwic-term').fill('ritual')
-        page.locator('#run-btn').click()
         page.locator('[data-panel=kwic]').click()
+        page.locator('#kwic-term').fill('ritual')
+        page.locator('#kwic-term').press('Enter')
         expect(page.locator('.kwic-line')).to_have_text('ritual and healing')
         page.locator('#tokenizer').select_option('unicode')
         page.locator('#stopwords-file').set_input_files({'name':'words.txt','mimeType':'text/plain','buffer':b'real-adjacent'})
@@ -131,6 +131,26 @@ def run():
         with page.expect_download() as download:
             page.locator('#word-export').click()
         assert 'healing' in download.value.path().read_text(encoding='utf-8-sig')
+        import csv
+        post['caption'] = ' '.join(['mudang'] * 126)
+        post['comments'] = [{'id':'extra','text':'mudang'}]
+        page.route('**/data/archive.json', lambda r: r.fulfill(content_type='application/json', body=json.dumps(archive)))
+        page.reload()
+        page.locator('#word-rows button').first.click()
+        expect(page.locator('#kwic-total')).to_contain_text('127 hits in 2 records')
+        expect(page.locator('.kwic-item')).to_have_count(50)
+        page.locator('#kwic-next').click()
+        page.locator('#kwic-next').click()
+        expect(page.locator('.kwic-item')).to_have_count(27)
+        expect(page.locator('.kwic-item').last).to_contain_text('Hit #127')
+        page.locator('#kwic-sample').fill('7')
+        page.locator('#kwic-sample').press('Tab')
+        expect(page.locator('.kwic-item')).to_have_count(7)
+        for control, count in [('#kwic-export',127),('#kwic-export-sample',7)]:
+            with page.expect_download() as result:
+                page.locator(control).click()
+            with result.value.path().open(encoding='utf-8-sig', newline='') as f:
+                assert len(list(csv.DictReader(f))) == count
         assert not errors, errors
         browser.close()
     server.shutdown()

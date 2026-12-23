@@ -144,6 +144,7 @@
 
   function bindEvents() {
     bindWords();
+    bindKwic();
     document.querySelector('#stopwords-file').addEventListener('change', async event => {
       const file = event.target.files[0];
       const importId = ++stopwordImportId;
@@ -200,6 +201,10 @@
       els.windowSize.value = 4;
       els.contextSize.value = 6;
       els.kwicTerm.value = '';
+      kw.sortEl.value = 'archive';
+      kw.sampleEl.value = '0';
+      kw.seedEl.value = '1';
+      kw.sizeEl.value = '50';
       runAnalysis();
     });
     document.querySelectorAll('.tab').forEach(button => {
@@ -290,13 +295,15 @@
       words.sort = key;
       filterWords();
     });
-    els.export.addEventListener('click', () => {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([AnalysisRecords.wordCsv(words.matches)], {type:'text/csv;charset=utf-8'}));
-      link.download = 'word-frequency.csv';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    });
+    els.export.addEventListener('click', () => downloadCsv('word-frequency.csv', AnalysisRecords.wordCsv(words.matches)));
+  }
+
+  function downloadCsv(name, content) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([content], {type:'text/csv;charset=utf-8'}));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
 
   function filterWords() {
@@ -333,8 +340,8 @@
       formatNumber(start+1) + '–' + formatNumber(end) + ' of ' + formatNumber(total) + ' matching terms' :
       'No terms match these filters.';
     els.rows.innerHTML = words.matches.slice(start,end).map(row =>
-      '<tr><td>' + formatNumber(row.rank) + '</td><td dir="auto">' + escapeHtml(row.term) +
-      '</td><td>' + formatNumber(row.count) + '</td><td>' + decimal.format(row.perMillion) +
+      '<tr><td>' + formatNumber(row.rank) + '</td><td dir="auto"><button type="button" data-kwic>' + escapeHtml(row.term) +
+      '</button></td><td>' + formatNumber(row.count) + '</td><td>' + decimal.format(row.perMillion) +
       '</td><td>' + formatNumber(row.records) + '</td><td>' + decimal.format(row.rangePercent) + '%</td></tr>').join('');
   }
 
@@ -362,25 +369,92 @@
     els.ngramsOutput.innerHTML = rows ? tableWrap(`${n}-gram`, 'Count', rows) : emptyState('No n-grams found for the current subset.');
   }
 
+  const kw = { docs: [], all: [], rows: [], page: 1, records: 0 };
+
+  function bindKwic() {
+    for (const id of ['sort','size','sample','seed','page','pages','prev','next','total','export']) {
+      kw[id + 'El'] = document.querySelector('#kwic-' + id);
+    }
+    kw.sampleExport = document.querySelector('#kwic-export-sample');
+    document.querySelector('#kwic-search').addEventListener('submit', event => {
+      event.preventDefault();
+      renderKwic(kw.docs);
+    });
+    els.kwicTerm.addEventListener('input', () => {
+      kw.searched = null;
+      kw.all = [];
+      kw.records = 0;
+      refreshKwic();
+    });
+    els.rows.addEventListener('click', event => {
+      const button = event.target.closest('button[data-kwic]');
+      if (!button) return;
+      els.kwicTerm.value = button.textContent;
+      kw.sampleEl.value = '0';
+      document.querySelector('[data-panel="kwic"]').click();
+      renderKwic(kw.docs);
+      els.kwicTerm.focus();
+    });
+    for (const input of [kw.sortEl,kw.sizeEl,kw.sampleEl,kw.seedEl]) {
+      input.addEventListener('change', refreshKwic);
+    }
+    kw.prevEl.addEventListener('click', () => showKwic(kw.page - 1));
+    kw.nextEl.addEventListener('click', () => showKwic(kw.page + 1));
+    kw.pageEl.addEventListener('change', () => showKwic(kw.pageEl.value));
+    kw.exportEl.addEventListener('click', () => downloadCsv('kwic-all.csv',
+      AnalysisRecords.kwicCsv(AnalysisRecords.kwicView(kw.all, kw.sortEl.value))));
+    kw.sampleExport.addEventListener('click', () => downloadCsv('kwic-sample.csv', AnalysisRecords.kwicCsv(kw.rows)));
+  }
+
   function renderKwic(docs) {
-    const term = String(els.kwicTerm.value || '').trim();
+    kw.docs = docs;
+    kw.searched = els.kwicTerm.value.trim();
+    const term = els.kwicTerm.value.trim();
     const contextSize = clampInt(els.contextSize.value, 3, 20);
-    if (!term) {
-      els.kwicOutput.innerHTML = emptyState('Type a KWIC term to see concordance lines.');
+    kw.all = term ? AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, Infinity, activeProfile()) : [];
+    kw.records = new Set(kw.all.map(line => line.doc)).size;
+    refreshKwic();
+  }
+
+  function refreshKwic() {
+    const size = clampInt(kw.sampleEl.value, 0, Number.MAX_SAFE_INTEGER);
+    kw.rows = AnalysisRecords.kwicView(kw.all, kw.sortEl.value, size, kw.seedEl.value);
+    kw.exportEl.disabled = !kw.all.length;
+    kw.sampleExport.hidden = kw.rows.length === kw.all.length;
+    showKwic(1);
+  }
+
+  function showKwic(requested) {
+    const size = Number(kw.sizeEl.value) || 50;
+    const pages = Math.max(1, Math.ceil(kw.rows.length / size));
+    kw.page = clampInt(requested, 1, pages);
+    const start = (kw.page - 1) * size;
+    const end = Math.min(start + size, kw.rows.length);
+    kw.pageEl.value = kw.page;
+    kw.pageEl.max = pages;
+    kw.pagesEl.textContent = formatNumber(pages);
+    kw.prevEl.disabled = kw.page === 1;
+    kw.nextEl.disabled = kw.page === pages;
+    if (els.kwicTerm.value.trim() !== kw.searched) {
+      kw.totalEl.textContent = '';
+      els.kwicOutput.innerHTML = emptyState('Select Find all or press Enter to search.');
       return;
     }
-
-    const lines = AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, 100, activeProfile());
-
-    if (!lines.length) {
-      els.kwicOutput.innerHTML = emptyState('No KWIC matches in the current subset.');
+    kw.totalEl.textContent = formatNumber(kw.all.length) + (kw.all.length === 1 ? ' hit in ' : ' hits in ') +
+      formatNumber(kw.records) + (kw.records === 1 ? ' record' : ' records') +
+      (kw.rows.length < kw.all.length ? ' · Sample of ' + formatNumber(kw.rows.length) : '') +
+      (end ? ' · Showing ' + formatNumber(start + 1) + '–' + formatNumber(end) : '');
+    if (!kw.rows.length) {
+      els.kwicOutput.innerHTML = emptyState(els.kwicTerm.value.trim() ?
+        'No KWIC matches in the current subset.' : 'Enter a word or phrase to see concordance lines.');
       return;
     }
-
-    els.kwicOutput.innerHTML = lines.map(line => `
+    els.kwicOutput.innerHTML = kw.rows.slice(start,end).map(line => `
       <div class="kwic-item">
         <div class="kwic-line" dir="auto">${escapeHtml(line.left)}<span class="hit">${escapeHtml(line.hit)}</span>${escapeHtml(line.right)}</div>
         <div class="result-meta">
+          <span>Hit #${formatNumber(line.number)} · Token ${formatNumber(line.position + 1)}</span>
+          <span>${escapeHtml(line.doc.username ? '@' + line.doc.username : '')}</span>
           <span>${escapeHtml(line.doc.collectionTitle || '')}</span>
           <span>${escapeHtml(line.doc.contentType || '')}</span>
           <span>${escapeHtml(line.doc.sourceType)} · ${escapeHtml(line.doc.recordId)}</span>

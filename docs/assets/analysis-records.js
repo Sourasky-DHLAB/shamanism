@@ -148,7 +148,7 @@
     }
     return { pairMap, freq, totalTokens };
   }
-  function kwic(docs, term, contextSize, caseSensitive, limit = 100, profile = 'legacy') {
+  function kwic(docs, term, contextSize, caseSensitive, limit = Infinity, profile = 'legacy') {
     const needle = tokenize(term, !caseSensitive, profile);
     if (!needle.length) return [];
     const lines = [];
@@ -161,13 +161,56 @@
         const end = tokens[after - 1].end;
         const leftEdge = i <= contextSize ? 0 : tokens[i - contextSize].start;
         const rightEdge = after + contextSize >= tokens.length ? doc.text.length : tokens[after + contextSize - 1].end;
-        lines.push({ left: doc.text.slice(leftEdge, start), hit: doc.text.slice(start, end),
+        lines.push({ number: lines.length + 1, leftKey: tokens[i - 1]?.key ?? '', rightKey: tokens[after]?.key ?? '',
+          left: doc.text.slice(leftEdge, start), hit: doc.text.slice(start, end),
           right: doc.text.slice(end, rightEdge), doc, position: i, start, end });
         if (lines.length >= limit) return lines;
       }
     }
     return lines;
   }
+  // Sample occurrences before sorting so changing the display order keeps the same sample.
+  function kwicView(lines, sort = 'archive', size = 0, seed = '1') {
+    let rows = lines.slice();
+    if (size > 0 && size < rows.length) {
+      let state = 2166136261;
+      for (const char of String(seed)) state = Math.imul(state ^ char.codePointAt(0), 16777619);
+      // Partial Fisher-Yates shuffle with a seeded Mulberry32 generator.
+      for (let i = 0; i < size; i++) {
+        state = (state + 0x6D2B79F5) | 0;
+        let x = Math.imul(state ^ state >>> 15, 1 | state);
+        x ^= x + Math.imul(x ^ x >>> 7, 61 | x);
+        const random = ((x ^ x >>> 14) >>> 0) / 4294967296;
+        const j = i + Math.floor(random * (rows.length - i));
+        [rows[i], rows[j]] = [rows[j], rows[i]];
+      }
+      rows = rows.slice(0, size).sort((a,b) => a.number - b.number);
+    }
+    if (sort === 'left' || sort === 'right') {
+      const key = sort + 'Key';
+      const collator = new Intl.Collator('en');
+      rows.sort((a,b) => collator.compare(a[key], b[key]) || a.number - b.number);
+    }
+    return rows;
+  }
+
+  function kwicCsv(rows) {
+    const output = ['Hit number,Post ID,Collection,Post account,Record type,Record ID,Parent comment ID,Record author,Record date,Token position (1-based),Start (UTF-16),End (exclusive UTF-16),Left,Match,Right'];
+    const cell = value => {
+      const raw = String(value ?? '');
+      // Guard untrusted Instagram text against spreadsheet formula evaluation.
+      const safe = /^\s*[=+@-]/u.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
+    for (const line of rows) {
+      const d = line.doc;
+      output.push([line.number, d.id, d.collectionTitle, d.username, d.sourceType, d.recordId,
+        d.parentCommentId, d.recordAuthor, d.sourceDate, line.position + 1, line.start, line.end,
+        line.left, line.hit, line.right].map(cell).join(','));
+    }
+    return '\uFEFF' + output.join('\r\n') + '\r\n';
+  }
+
   function frequencies(streams) {
     const counts = new Map();
     for (const tokens of streams) {
@@ -224,5 +267,5 @@
     }
     return keys;
   }
-  return { options, tokenize, searchKey, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, wordStats, selectWords, wordCsv, parseStopwords };
+  return { options, tokenize, searchKey, stopwordKey, buildDocuments, ngrams, collocations, kwic, kwicView, kwicCsv, frequencies, wordStats, selectWords, wordCsv, parseStopwords };
 });
