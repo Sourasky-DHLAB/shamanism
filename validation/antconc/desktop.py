@@ -206,34 +206,6 @@ try:
             finally:
                 win32clipboard.CloseClipboard()
         return ','.join(actual)
-    def start_gram(n):
-        global stage
-        config = configure([n,0,1,None])
-        output('ng',config)
-        stage = 'gram '+str(n)
-        next(x for x in window().descendants(control_type='Button')
-             if x.window_text().replace('&','')=='Start' and x.is_visible()).invoke()
-        time.sleep(7)
-        page = 1
-        while True:
-            stage = f'gram {n} page {page}'
-            w = window()
-            labels = [x for x in w.descendants(control_type='Text') if x.is_visible()
-                      and 90<x.rectangle().top<190]
-            stage += ' '+','.join(re.sub(r'[^0-9/]', '', x.window_text()) for x in labels)
-            label = next(x for x in labels if len(re.findall(r'\d+',x.window_text().replace(',','')))==3)
-            first,last,total = map(int,re.findall(r'\d+',label.window_text().replace(',','')))
-            stage += f' {first}/{last}/{total}'
-            assert first == (page-1)*5000+1 and last==min(page*5000,total)
-            y = label.rectangle().top
-            buttons = sorted([x for x in w.descendants(control_type='Button') if x.is_visible()
-                              and abs(x.rectangle().top-y)<5],key=lambda x:x.rectangle().left)
-            export(f'g{n}.txt' if page==1 else f'g{n}p{page}.txt')
-            if last==total: break
-            stage = f'next {n} page {page} controls {len(buttons)}'
-            buttons[-1].invoke()
-            time.sleep(4)
-            page+=1
     def switch(tool):
         global stage
         stage = 'tab '+tool
@@ -262,6 +234,19 @@ try:
                   key=lambda x:x.rectangle().top)
     stage += ' '+str(len(combos))
     if len(combos)!=5: raise RuntimeError('unexpected settings')
+    stage = 'MI selection'
+    combos[3].click_input()
+    time.sleep(1)
+    options = [x for x in window().descendants(control_type='ListItem') if x.is_visible()]
+    names = [x.window_text() for x in options]
+    stage += ' '+','.join(names)[:135]
+    choice = next((i for i,name in enumerate(names) if name.strip().lower() in ('mi','mutual information','mi (mutual information)','mutual information (mi)')),None)
+    if choice is None:
+        send_keys('{HOME}mi{ENTER}')
+    else:
+        send_keys('{HOME}'+'{DOWN}'*choice+'{ENTER}')
+    time.sleep(1)
+    report(stage)
     for idx in [2,4]:
         combos[idx].click_input()
         time.sleep(.4)
@@ -274,16 +259,9 @@ try:
         send_keys('{ESC}')
         time.sleep(1)
     output('layout',str(screen)+' '+configure([4,4,1,None]))
-    switch('ngram')
-    edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
-    edit.click_input()
-    send_keys('^a{BACKSPACE}')
-    for n in [2,3,4,5]:
-        start_gram(n)
-    switch('collocate')
     for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
         query(term,f'c{i}.txt')
-    report('Saved four sequence and five collocate tables')
+    report('MI choices '+','.join(names))
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''

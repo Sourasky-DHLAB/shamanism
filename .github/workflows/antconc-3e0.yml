@@ -1,7 +1,7 @@
-name: AntConc 3E.4
+name: AntConc 3E.5
 on:
   push:
-    branches: [experiment/antconc-3e4]
+    branches: [experiment/antconc-3e5]
     paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**', 'docs/assets/analysis-records.js']
 permissions:
   contents: read
@@ -52,11 +52,11 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python validation/antconc/desktop.py
-      - name: Compare N-Gram and Collocate tables
+      - name: Measure MI against independent counts
         id: compare
         env:
           PYTHONUTF8: "1"
-        run: python validation/antconc/sequences.py --desktop
+        run: python validation/antconc/mi.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,7 +72,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "Result - ${{ needs.probe.outputs.summary || needs.probe.outputs.result }}"
+    name: "Result - ${{ needs.probe.outputs.result }} ${{ needs.probe.outputs.summary }}"
     steps:
       - run: echo "See the Windows job for details."
   differences:
@@ -80,6 +80,6 @@ jobs:
     if: always() && needs.probe.outputs.details != ''
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "Collocates types/total/self/native/adjusted/side - ${{ needs.probe.outputs.details }}"
+    name: "Diagnostics - ${{ needs.probe.outputs.details }}"
     steps:
       - run: echo "Aggregate comparison in sequences-summary.json"
