@@ -98,6 +98,15 @@
       gap: 12px;
     }
 
+    .word-controls { display:grid; grid-template-columns: 2fr repeat(3,1fr); gap:10px; }
+    .word-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; font-size:14px; }
+    #word-page { width:5em; padding:6px; font:inherit; }
+    #frequency th button { background:transparent; color:inherit; padding:4px 0; white-space:nowrap; }
+    #frequency th[aria-sort=ascending] button::after { content:" ↑"; }
+    #frequency th[aria-sort=descending] button::after { content:" ↓"; }
+    #frequency td:not(:nth-child(2)), #frequency th:not(:nth-child(2)) { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #frequency button:disabled { opacity:.5; cursor:default; }
+    @media(max-width:700px) { .word-controls { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     .token-box { border: 1px solid #d9dedb; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
     .token-box summary { cursor: pointer; font-weight: 600; }
     .token-box .check { border: 0; padding: 5px 0; margin: 0; cursor: pointer; }
@@ -402,11 +411,12 @@
           <p id="preview-count" role="status"></p>
           <div id="preview-tokens" role="list" aria-label="Sample tokens"></div>
         </details>
-        <label class="check"><input id="remove-stopwords" type="checkbox" checked><span>Remove stop words</span></label>
+        <label class="check"><input id="builtin-stopwords" type="checkbox" checked><span>Exclude built-in English stopwords</span></label>
+        <label class="check"><input id="custom-stopwords" type="checkbox" disabled><span>Exclude uploaded stopwords</span></label>
         <div class="field">
           <label for="stopwords-file">Custom stopwords (.txt)</label>
           <input id="stopwords-file" type="file" accept=".txt,text/plain" aria-describedby="stopwords-help stopwords-status">
-          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. The words supplement the built-in list when Remove stop words is enabled. Matching ignores capitalization. The file stays in your browser. Outside Legacy, entries must match one complete token under the current rules. KWIC shows original text. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
+          <p id="stopwords-help" class="muted">Upload a UTF-8 text file with one word per line. Uploading enables the custom list. Select either list, both or neither. Reset all filters also clears the uploaded list. Matching ignores capitalization. The file stays in your browser. Outside Legacy, entries must match one complete token under the current rules. KWIC shows original text. N-grams containing stopwords are excluded without joining words across gaps. Collocation windows count original word positions and exclude stopwords as pair members.</p>
           <p id="stopwords-status" class="muted" role="status" aria-live="polite">No custom stopword file loaded.</p>
           <button id="clear-stopwords" class="secondary" type="button">Clear uploaded stopwords</button>
         </div>
@@ -433,14 +443,14 @@
 
         <div class="actions">
           <button id="run-btn" type="button">Run analysis</button>
-          <button id="clear-btn" type="button" class="secondary">Clear</button>
+          <button id="clear-btn" type="button" class="secondary">Reset all filters</button>
         </div>
 
-        <div id="summary" class="summary"></div>
         <p class="muted">Analysis runs in your browser on the selected archive records.</p>
       </aside>
 
       <main class="analysis-card">
+        <div id="summary" class="summary"></div>
         <div class="tabs" role="tablist" aria-label="Analysis views">
           <button class="tab active" data-panel="frequency" type="button">Word frequency</button>
           <button class="tab" data-panel="collocation" type="button">Collocation</button>
@@ -449,11 +459,38 @@
         </div>
 
         <section id="frequency" class="panel active" aria-label="Word frequency">
-          <div class="field">
-            <span>Top terms</span>
-            <p class="muted">Total occurrences counts every appearance. Records counts each caption, comment, reply, or media description containing the term once, regardless of repetition. Both counts use the selected source text and corpus filters.</p>
+          <div id="frequency-output">
+            <p class="muted">Frequency counts all occurrences. Rates per million use every token before stopword removal. Range counts each record containing the term once. Range % uses all selected text records, including those with zero tokens.</p>
+            <div class="word-controls">
+              <label class="field"><span>Find a term</span><input id="word-search" type="search" placeholder="Contains…" dir="auto"></label>
+              <label class="field"><span>Min. frequency</span><input id="min-count" type="number" min="1" value="1"></label>
+              <label class="field"><span>Min. range</span><input id="min-range" type="number" min="1" value="1"></label>
+              <label class="field"><span>Rows per page</span><select id="word-size"><option>25</option><option selected>50</option><option>100</option><option>250</option></select></label>
+            </div>
+            <div class="word-nav">
+              <span role="status" id="word-status"></span>
+              <button type="button" id="word-export" disabled>Export all matches (CSV)</button>
+            </div>
+            <p class="muted">Click a heading to sort. Rank follows descending frequency before table filters. The CSV includes every matching page.</p>
+            <div class="table-wrap">
+              <table aria-label="Word frequencies">
+                <thead><tr>
+                  <th scope="col"><button data-sort="rank">Rank</button></th>
+                  <th scope="col"><button data-sort="term">Term</button></th>
+                  <th scope="col"><button data-sort="count">Frequency</button></th>
+                  <th scope="col"><button data-sort="perMillion">Per million</button></th>
+                  <th scope="col"><button data-sort="records">Range</button></th>
+                  <th scope="col"><button data-sort="rangePercent">Range %</button></th>
+                </tr></thead>
+                <tbody id="word-rows"></tbody>
+              </table>
+            </div>
+            <nav class="word-nav" aria-label="Word frequency pages">
+              <button type="button" class="secondary" id="word-prev" disabled>Previous</button>
+              <label>Page <input type="number" id="word-page" min="1" value="1"> of <span id="word-pages">1</span></label>
+              <button type="button" class="secondary" id="word-next" disabled>Next</button>
+            </nav>
           </div>
-          <div id="frequency-output"></div>
         </section>
 
         <section id="collocation" class="panel" aria-label="Collocation">
@@ -471,10 +508,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=token2b" defer></script>
+  <script src="assets/analysis-records.js?v=words3ab" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=token2b" defer></script>
+  <script src="assets/analysis.js?v=words3ab" defer></script>
 </body>
 </html>
 

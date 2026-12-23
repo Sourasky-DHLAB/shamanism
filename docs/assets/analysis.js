@@ -21,7 +21,8 @@
       commentsOnly: document.querySelector('#comments-only'),
       sources: [...document.querySelectorAll('input[name="source"]')],
       sourceStatus: document.querySelector('#source-status'),
-      removeStopwords: document.querySelector('#remove-stopwords'),
+      builtin: document.querySelector('#builtin-stopwords'),
+      custom: document.querySelector('#custom-stopwords'),
       tokenizer: document.querySelector('#tokenizer'),
       rules: [...document.querySelectorAll('input[name="token-rule"]')],
       profileHelp: document.querySelector('#tokenizer-help'),
@@ -36,7 +37,18 @@
       runBtn: document.querySelector('#run-btn'),
       clearBtn: document.querySelector('#clear-btn'),
       summary: document.querySelector('#summary'),
-      frequencyOutput: document.querySelector('#frequency-output'),
+      search: document.querySelector('#word-search'),
+      minCount: document.querySelector('#min-count'),
+      minRange: document.querySelector('#min-range'),
+      size: document.querySelector('#word-size'),
+      prev: document.querySelector('#word-prev'),
+      next: document.querySelector('#word-next'),
+      page: document.querySelector('#word-page'),
+      pages: document.querySelector('#word-pages'),
+      export: document.querySelector('#word-export'),
+      wordStatus: document.querySelector('#word-status'),
+      rows: document.querySelector('#word-rows'),
+      sorters: [...document.querySelectorAll('[data-sort]')],
       collocationOutput: document.querySelector('#collocation-output'),
       ngramsOutput: document.querySelector('#ngrams-output'),
       kwicOutput: document.querySelector('#kwic-output')
@@ -83,7 +95,7 @@
 
   function excludedWord(token, profile) {
     const key = AnalysisRecords.stopwordKey(token, profile);
-    return STOP_WORDS.has(key) || uploadedStopwords.has(key);
+    return (els.builtin.checked && STOP_WORDS.has(key)) || (els.custom.checked && uploadedStopwords.has(key));
   }
 
   function renderPreview() {
@@ -92,7 +104,7 @@
     let kept = 0;
     const shown = [];
     for (const token of tokens) {
-      const excluded = els.removeStopwords.checked && excludedWord(token.key, profile);
+      const excluded = excludedWord(token.key, profile);
       if (!excluded) kept++;
       if (shown.length >= 100) continue;
       const chip = document.createElement('span');
@@ -117,10 +129,21 @@
     document.querySelector('#stopwords-status').textContent =
       `${file.name}: ${words.size} custom stopwords loaded. ` +
       (skipped.length ? `Skipped entries: ${skipped.length} (current rules). ` : '') +
-      'Enable Remove stop words to apply them.';
+      'Use the uploaded stopwords checkbox to switch this list on or off.';
+  }
+
+  function clearUpload() {
+    stopwordImportId++;
+    uploadedFile = null;
+    uploadedStopwords = new Set();
+    els.custom.checked = false;
+    els.custom.disabled = true;
+    document.querySelector('#stopwords-file').value = '';
+    document.querySelector('#stopwords-status').textContent = 'No custom stopword file loaded.';
   }
 
   function bindEvents() {
+    bindWords();
     document.querySelector('#stopwords-file').addEventListener('change', async event => {
       const file = event.target.files[0];
       const importId = ++stopwordImportId;
@@ -131,17 +154,15 @@
         const text = await file.text();
         if (importId !== stopwordImportId) return;
         updateStopwords({ text, name: file.name });
+        els.custom.disabled = false;
+        els.custom.checked = true;
         runAnalysis();
       } catch (error) {
         if (importId === stopwordImportId) status.textContent = `${error.message} The previous list has been kept.`;
       }
     });
     document.querySelector('#clear-stopwords').addEventListener('click', () => {
-      stopwordImportId++;
-      uploadedFile = null;
-      uploadedStopwords = new Set();
-      document.querySelector('#stopwords-file').value = '';
-      document.querySelector('#stopwords-status').textContent = 'No custom stopword file loaded.';
+      clearUpload();
       runAnalysis();
     });
     els.preview.addEventListener('input', renderPreview);
@@ -155,7 +176,7 @@
       syncProfile();
       runAnalysis();
     });
-    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.removeStopwords, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
+    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.builtin, els.custom, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
       .forEach(el => el.addEventListener('change', runAnalysis));
     els.runBtn.addEventListener('click', runAnalysis);
     els.clearBtn.addEventListener('click', () => {
@@ -165,7 +186,13 @@
       els.to.value = '';
       els.commentsOnly.checked = false;
       for (const source of els.sources) source.checked = source.defaultChecked;
-      els.removeStopwords.checked = true;
+      els.builtin.checked = true;
+      clearUpload();
+      els.search.value = '';
+      els.minCount.value = els.minRange.value = 1;
+      els.size.value = '50';
+      words.sort = 'rank';
+      words.direction = 1;
       els.caseSensitive.checked = false;
       els.tokenizer.value = 'legacy';
       syncProfile();
@@ -201,7 +228,7 @@
     const docs = AnalysisRecords.buildDocuments(state.filtered, sources);
     const streams = docs.map(doc => AnalysisRecords.tokenize(doc.text, !els.caseSensitive.checked, profile));
     const excluded = new Set();
-    if (els.removeStopwords.checked) {
+    if (els.builtin.checked || els.custom.checked) {
       const seen = new Set();
       for (const stream of streams) for (const token of stream) {
         if (seen.has(token)) continue;
@@ -209,9 +236,10 @@
         if (excludedWord(token, profile)) excluded.add(token);
       }
     }
-    const eligible = excluded.size ? streams.map(row => row.filter(t => !excluded.has(t))) : streams;
-    renderSummary(docs, eligible.reduce((sum, row) => sum + row.length, 0));
-    renderWordFrequency(eligible);
+    const stats = AnalysisRecords.wordStats(streams, excluded);
+    renderSummary(docs, stats);
+    words.rows = stats.rows;
+    filterWords();
     renderCollocations(streams, token => excluded.has(token));
     renderNgrams(streams, token => excluded.has(token));
     renderKwic(docs);
@@ -230,23 +258,84 @@
     });
   }
 
-  function renderSummary(docs, tokenCount) {
+  function renderSummary(docs, stats) {
     const posts = state.filtered.length;
     const comments = state.filtered.reduce((sum, post) => sum + (post.commentsPreserved || 0), 0);
     const media = state.filtered.reduce((sum, post) => sum + (post.media || []).length, 0);
     els.summary.innerHTML = [
       ['Posts', posts],
       ['Text records', docs.length],
-      ['Tokens', tokenCount],
+      ['Total tokens', stats.total],
+      ['Excluded tokens', stats.removed],
+      ['Retained tokens', stats.retained],
+      ['Unique types before exclusions', stats.types],
+      ['Retained types', stats.rows.length],
       ['Preserved comments on filtered posts', comments],
       ['Media on filtered posts', media]
     ].map(([label, value]) => `<span class="pill"><strong>${formatNumber(value)}</strong> ${escapeHtml(label)}</span>`).join('');
   }
 
-  function renderWordFrequency(streams) {
-    const counts = AnalysisRecords.frequencies(streams);
-    const rows = counts.slice(0, 50).map(({ term, count, records }) => `<tr><td>${escapeHtml(term)}</td><td>${formatNumber(count)}</td><td>${formatNumber(records)}</td></tr>`).join('');
-    els.frequencyOutput.innerHTML = rows ? tableWrap('Term', 'Total occurrences', rows, ['Records']) : emptyState('No tokens matched your filters.');
+  const words = { rows: [], matches: [], sort: 'rank', direction: 1, page: 1 };
+  const decimal = new Intl.NumberFormat(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+
+  function bindWords() {
+    for (const input of [els.search, els.minCount, els.minRange]) input.addEventListener('input', filterWords);
+    els.size.addEventListener('change', () => showPage(1));
+    els.prev.addEventListener('click', () => showPage(words.page - 1));
+    els.next.addEventListener('click', () => showPage(words.page + 1));
+    els.page.addEventListener('change', () => showPage(els.page.value));
+    for (const button of els.sorters) button.addEventListener('click', () => {
+      const key = button.dataset.sort;
+      words.direction = key === words.sort ? -words.direction : ['term','rank'].includes(key) ? 1 : -1;
+      words.sort = key;
+      filterWords();
+    });
+    els.export.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([AnalysisRecords.wordCsv(words.matches)], {type:'text/csv;charset=utf-8'}));
+      link.download = 'word-frequency.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
+
+  function filterWords() {
+    const text = els.search.value.trim();
+    const profile = activeProfile();
+    const query = AnalysisRecords.searchKey(text, profile, els.caseSensitive.checked);
+    words.matches = AnalysisRecords.selectWords(words.rows, {
+      query, minCount: clampInt(els.minCount.value,1,Number.MAX_SAFE_INTEGER),
+      minRange: clampInt(els.minRange.value,1,Number.MAX_SAFE_INTEGER),
+      sort: words.sort, direction: words.direction
+    });
+    for (const button of els.sorters) {
+      const th = button.parentElement;
+      if (button.dataset.sort === words.sort) th.setAttribute('aria-sort', words.direction === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+    }
+    showPage(1);
+  }
+
+  function showPage(requested) {
+    const size = Number(els.size.value) || 50;
+    const total = words.matches.length;
+    const pages = Math.max(1, Math.ceil(total / size));
+    words.page = clampInt(requested, 1, pages);
+    const start = (words.page - 1) * size;
+    const end = Math.min(start + size, total);
+    els.page.max = pages;
+    els.page.value = words.page;
+    els.pages.textContent = formatNumber(pages);
+    els.prev.disabled = words.page === 1;
+    els.next.disabled = words.page === pages;
+    els.export.disabled = !total;
+    els.wordStatus.textContent = total ?
+      formatNumber(start+1) + '–' + formatNumber(end) + ' of ' + formatNumber(total) + ' matching terms' :
+      'No terms match these filters.';
+    els.rows.innerHTML = words.matches.slice(start,end).map(row =>
+      '<tr><td>' + formatNumber(row.rank) + '</td><td dir="auto">' + escapeHtml(row.term) +
+      '</td><td>' + formatNumber(row.count) + '</td><td>' + decimal.format(row.perMillion) +
+      '</td><td>' + formatNumber(row.records) + '</td><td>' + decimal.format(row.rangePercent) + '%</td></tr>').join('');
   }
 
   function renderCollocations(streams, exclude) {

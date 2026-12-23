@@ -147,3 +147,29 @@ test('custom rules apply to stopwords and KWIC without changing source offsets',
   assert.deepEqual(A.tokenize(doc.text,true,rules),['🙏🏽','#cafe','k-pop','무당']);
   assert.equal(A.kwic([doc],'cafe',1,false,100,rules).length,0);
 });
+
+test('rates keep raw token and record denominators even for empty and excluded records', () => {
+  const corpus = [['the','무당','무당'],['the'],[],['무당','and']];
+  const all = A.wordStats(corpus);
+  const filtered = A.wordStats(corpus,new Set(['the','and']));
+  assert.deepEqual(filtered, {total:6, retained:3, removed:3, records:4, types:3,
+    rows:[{rank:1,term:'무당',count:3,records:2,perMillion:500000,rangePercent:50}]});
+  assert.deepEqual(all.rows[0], filtered.rows[0]);
+  assert.deepEqual(A.wordStats([]).rows, []);
+  assert.deepEqual(A.wordStats([[],['a']], new Set(['a'])).rows, []);
+});
+
+test('word filters and sorting preserve original ranks and CSV covers all matching pages', () => {
+  const terms = Array.from({length:115}, (_,i) => 'word'+i);
+  const {rows} = A.wordStats([terms,['word2','word1','word1','other','other']]);
+  const selected = A.selectWords(rows,{query:'word',minCount:2,minRange:2,sort:'count',direction:1});
+  assert.deepEqual(selected.map(r=>r.term),['word2','word1']);
+  assert.equal(selected[0].rank,3);
+  assert.equal(A.selectWords(rows,{minRange:2}).length,2);
+  assert.equal(A.selectWords(rows,{minCount:2}).length,3);
+  const csv = A.wordCsv(A.selectWords(rows,{query:'word',sort:'term'}));
+  assert.equal(csv.trim().split('\r\n').length,116);
+  assert(csv.includes('"word99"'));
+  assert(!csv.includes('"other"'));
+  assert.equal(rows[0].term,'word1');
+});

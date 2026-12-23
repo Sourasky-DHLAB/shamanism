@@ -78,8 +78,12 @@
     }
     return lower ? composed.toLowerCase().normalize('NFC') : composed;
   }
+  function searchKey(word, profile, caseSensitive) {
+    if (profile !== 'legacy') return unicodeKey(word, !caseSensitive, profile);
+    return (caseSensitive ? word : word.normalize('NFKD').toLowerCase()).replace(/’/g, "'");
+  }
   function stopwordKey(word, profile) {
-    return profile !== 'legacy' ? unicodeKey(word, true, profile) : word.normalize('NFKD').toLowerCase().replace(/’/g, "'");
+    return searchKey(word, profile, false);
   }
   function buildDocuments(posts, mode) {
     // Legacy single-mode callers grouped comments and replies together.
@@ -177,6 +181,36 @@
     }
     return [...counts.values()].sort((a, b) => b.count - a.count || a.term.localeCompare(b.term));
   }
+  function wordStats(streams, excluded = new Set()) {
+    const counts = frequencies(streams);
+    const total = streams.reduce((n, row) => n + row.length, 0);
+    let retained = 0;
+    const rows = [];
+    for (const item of counts) {
+      if (excluded.has(item.term)) continue;
+      retained += item.count;
+      rows.push({ ...item, rank: rows.length + 1,
+        perMillion: item.count * 1e6 / total, rangePercent: item.records * 100 / streams.length });
+    }
+    return { rows, total, retained, removed: total - retained, types: counts.length, records: streams.length };
+  }
+
+  function selectWords(rows, { query = '', minCount = 1, minRange = 1, sort = 'rank', direction = 1 } = {}) {
+    const matches = rows.filter(row => row.count >= minCount && row.records >= minRange && row.term.includes(query));
+    if (sort === 'rank') return direction === 1 ? matches : matches.reverse();
+    return matches.sort((a,b) => direction * (sort === 'term' ?
+      a.term.localeCompare(b.term) : a[sort] - b[sort]) || a.rank - b.rank);
+  }
+
+  function wordCsv(rows) {
+    const lines = ['Rank,Term,Frequency,Per million,Range,Range percent'];
+    for (const row of rows) {
+      lines.push([row.rank, '"' + row.term.replace(/"/g, '""') + '"', row.count,
+        row.perMillion, row.records, row.rangePercent].join(','));
+    }
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+
   function parseStopwords(text, profile = 'legacy', skipped = []) {
     const words = String(text).replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
     if (words.some(word => /\s/u.test(word))) throw new Error('Use one stopword per line, without spaces inside a word.');
@@ -190,5 +224,5 @@
     }
     return keys;
   }
-  return { options, tokenize, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, parseStopwords };
+  return { options, tokenize, searchKey, stopwordKey, buildDocuments, ngrams, collocations, kwic, frequencies, wordStats, selectWords, wordCsv, parseStopwords };
 });
