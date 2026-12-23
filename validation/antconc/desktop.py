@@ -4,7 +4,7 @@ from pywinauto.keyboard import send_keys
 import win32clipboard, win32gui, win32con
 root = pathlib.Path.cwd()
 files = sorted((root/'evidence/corpus').glob('*.txt'))
-assert len(files) in (20,500)
+assert len(files) in (26,500)
 ui = Desktop(backend='uia')
 stage = 'launch'
 def report(msg):
@@ -173,6 +173,7 @@ try:
         return export(dest)
     plan=json.loads((root/'evidence/plan.json').read_text(encoding='utf8'))
     width=None
+    order_info=''
     for i,case in enumerate(plan):
         if width!=case['w']:
             width=case['w']
@@ -205,6 +206,16 @@ try:
             time.sleep(1)
             if window().class_name()=='Progman': focus_app()
             time.sleep(1)
+            controls=[x for x in window().descendants() if x.is_visible()
+                      and x.element_info.control_type in ('RadioButton','CheckBox','Button','Text')
+                      and re.search('freq|value|order',x.window_text(),re.I)]
+            order_info=','.join(x.element_info.control_type[0]+x.window_text() for x in controls)[:85]
+            value=next((x for x in controls if 'value' in x.window_text().lower()),None)
+            if value:
+                value.click_input()
+                time.sleep(1)
+            else:
+                report(order_info)
         if case['exact']:
             stage='case'
             check=next(x for x in window().descendants(control_type='CheckBox') if x.is_visible() and x.window_text().replace('&','').strip()=='Case')
@@ -213,6 +224,9 @@ try:
             send_keys('{ENTER}')
             time.sleep(1)
         query(case['q'],f'q{i}.txt')
+    if len(files)==26:
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+            print('order='+(order_info or 'no order controls'),file=f)
     report('Exported all queries')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]

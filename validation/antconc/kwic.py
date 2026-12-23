@@ -24,6 +24,8 @@ def prepare(kind):
         tests.append((target,w,False,'archive'))
     for order in ['left','right']:
         tests.append((target,6,False,order))
+    if controlled:
+        tests.extend([('pivot',6,False,d) for d in ('left','right')])
     tests.append(('NODE' if controlled else 'Mudang',6,True,'archive'))
     plan=[dict(q=q,w=w,exact=exact,sort=sort) for q,w,exact,sort in tests]
     (out/'plan.json').write_text(json.dumps(plan),encoding='utf8')

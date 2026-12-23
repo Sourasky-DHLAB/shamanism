@@ -19,6 +19,7 @@ jobs:
       controlled: ${{ steps.compare.outputs.controlled || steps.gui.outputs.controlled }}
       sample: ${{ steps.compare.outputs.sample || steps.gui.outputs.sample }}
       controlledStats: ${{ steps.compare.outputs.controlledStats }}
+      order: ${{ steps.gui.outputs.order }}
       sampleStats: ${{ steps.compare.outputs.sampleStats }}
     steps:
       - uses: actions/checkout@v4
@@ -98,3 +99,10 @@ jobs:
     name: "sampleStats - ${{ needs.probe.outputs.sampleStats }}"
     steps:
       - run: echo "See aggregate KWIC results"
+  order:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    name: "Order - ${{ needs.probe.outputs.order }}"
+    steps:
+      - run: echo "KWIC sorting"
