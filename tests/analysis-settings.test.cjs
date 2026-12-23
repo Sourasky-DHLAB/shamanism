@@ -101,3 +101,38 @@ test('invalid or unavailable settings leave the analysis untouched', async () =>
     assert.deepEqual((await save()).settings,saved.settings);
   }
 });
+
+test('AntConc Default remains opt-in, reloads, and leaves stopword choices independent', async () => {
+  const first = await session();
+  assert.equal(first.get('#tokenizer').value,'legacy');
+  first.get('#builtin-stopwords').checked = false;
+  first.get('#tokenizer').value = 'antconc443';
+  first.get('#tokenizer').change();
+  first.get('#preview-text').value = 'nai\u0308ve 무당';
+  first.get('#preview-text').input();
+  assert.equal(first.get('#preview-count').textContent,'3 tokens · 3 counted');
+  const next = await session();
+  assert.match(await next.load(await first.save()),/counts match/);
+  assert.equal(next.get('#tokenizer').value,'antconc443');
+  assert.equal(next.get('#builtin-stopwords').checked,false);
+  next.get('#clear-btn').click();
+  assert.equal(next.get('#tokenizer').value,'legacy');
+});
+
+test('complete boundaries round-trip and earlier settings restore available context', async () => {
+  const {get,save,load}=await session();
+  const boundary=get('#collocation-boundary');
+  assert.equal(boundary.value,'available');
+  const old=await save();
+  delete old.settings.controls.boundary;
+  boundary.value='complete';
+  boundary.change();
+  const full=await save();
+  assert.equal(full.version,2);
+  assert.match(await load(old),/counts match/);
+  assert.equal(boundary.value,'available');
+  assert.match(await load(full),/counts match/);
+  assert.equal(boundary.value,'complete');
+  get('#clear-btn').click();
+  assert.equal(boundary.value,'available');
+});

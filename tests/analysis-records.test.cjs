@@ -205,3 +205,40 @@ test('KWIC CSV preserves multilingual context, quotes, line breaks and guards sp
   assert(csv.includes('"Reply","c1"'));
   assert(csv.includes('"\'=1, ""무당""\n","\'@Name.abc"," here"'));
 });
+
+test('AntConc Default (4.4.3) separates combining marks and preserves distinct spellings', () => {
+  const profile = 'antconc443';
+  const jamo = '무당'.normalize('NFD');
+  const text = "Café Cafe\u0301 naïve nai\u0308ve שָׁלוֹם 무당 " + jamo + " #K-pop don't 2026";
+  assert.deepEqual(A.tokenize(text,true,profile),['café','cafe','naïve','nai','ve','ש','לו','ם','무당',jamo,'k','pop','don','t']);
+  assert.deepEqual(A.tokenize('MuDang 무당 '+jamo,false,profile),['MuDang','무당',jamo]);
+  assert.equal(A.searchKey(jamo,profile,false),jamo);
+  assert.equal(A.kwic([{text}],'무당',6,false,Infinity,profile).length,1);
+  assert.equal(A.kwic([{text}],'무당',6,false,Infinity,'unicode').length,2);
+  const skipped = [];
+  assert.deepEqual([...A.parseStopwords('무당\n'+jamo+'\nCafe\u0301',profile,skipped)],['무당',jamo]);
+  assert.deepEqual(skipped,['Cafe\u0301']);
+  const [hit] = A.kwic([{text:'🙏🏽 Café!'}],'café',6,false,Infinity,profile);
+  assert.deepEqual([hit.start,hit.end,hit.hit],[5,9,'Café']);
+});
+
+test('complete contexts require a full window independently at each endpoint', () => {
+  const rows = [['a','x','b','c'],['a','b']];
+  const skip = w=>w==='x';
+  const original = A.collocations(rows,2,skip);
+  assert.deepEqual(original,A.collocations(rows,2,skip,'available'));
+  assert.equal(original.pairMap.get('a|||b'),2);
+  const full = A.collocations(rows,2,skip,'complete');
+  assert.deepEqual(Object.fromEntries(full.pairMap),{'a|||b':1,'b|||a':1,'c|||b':1});
+  assert.throws(()=>A.collocations(rows,2,skip,'invalid'));
+});
+
+test('self matches contribute to the MI denominator without creating a displayed pair', () => {
+  const stats=A.collocations([['a','a','b','c']],2,undefined,'complete');
+  assert.equal(stats.pairMap.has('a|||a'),false);
+  assert.equal(stats.contextTotals.get('a'),4);
+  const count=stats.pairMap.get('a|||b');
+  assert.equal(count,2);
+  assert.equal(A.pmi(stats,'a','b',count),2);
+  assert.equal(A.antconcMI(stats,'a','b',count),1);
+});
