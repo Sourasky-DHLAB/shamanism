@@ -176,26 +176,35 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    from pywinauto import mouse
-    def set_size(n):
+    def configure(values):
         global stage
-        stage = 'size '+' '.join(x.window_text()[:14] for x in window().descendants(control_type='Text') if x.is_visible() and re.search('size|freq|range|gram|slot',x.window_text(),re.I))
-        label = next(x for x in window().descendants(control_type='Text')
-                     if x.is_visible() and 'gramsiz' in re.sub('[^a-z]', '', x.window_text().lower()))
-        r = label.rectangle()
-        mouse.click(coords=(r.right+16,(r.top+r.bottom)//2))
-        send_keys('^a'+str(n)+'{TAB}')
-        time.sleep(.5)
+        stage = 'settings'
+        spins = sorted([x for x in window().descendants(control_type='Spinner') if x.is_visible()],
+                       key=lambda x:x.rectangle().left)
+        assert len(spins)==4
+        actual=[]
+        for box,value in zip(spins,values):
+            box.click_input(coords=(12,10))
+            send_keys('^a'+str(value)+'{TAB}')
+            time.sleep(.25)
+            box.click_input(coords=(12,10))
+            send_keys('^a^c')
+            time.sleep(.25)
+            win32clipboard.OpenClipboard()
+            try:
+                s=win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)
+                actual.append(s if re.fullmatch(r'[-+0-9LR ]{1,8}',s) else '?')
+            finally:
+                win32clipboard.CloseClipboard()
+        return ','.join(actual)
     def start_gram(n):
         global stage
-        edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
-        edit.click_input()
-        send_keys('^a{BACKSPACE}')
-        # Inspect the initial size.
+        config = configure([n,0,2,1])
+        output('ng',config)
         stage = 'gram '+str(n)
         next(x for x in window().descendants(control_type='Button')
              if x.window_text().replace('&','')=='Start' and x.is_visible()).click_input()
-        time.sleep(15)
+        time.sleep(7)
         export(f'g{n}.txt')
     def switch(tool):
         global stage
@@ -208,25 +217,16 @@ try:
         tab = next(x for x in tabs if norm(x.window_text()).startswith(tool))
         tab.click_input()
         time.sleep(2)
-        if tool == "collocate": expand_page()
-    switch('collocate')
-    def layout():
-        parts=[]
-        for kind in ('Text','Spinner','ComboBox'):
-            for x in window().descendants(control_type=kind):
-                if not x.is_visible(): continue
-                r=x.rectangle()
-                if r.top<400: continue
-                t=x.window_text()
-                if kind=='Text' and not re.search('size|slot|freq|range|span|from|to',t,re.I): continue
-                parts.append((t[:4] if kind=='Text' else kind[0])+str(r.left)+':'+str(r.top))
-        return ' '.join(parts)[:186]
+        expand_page()
     def output(name,v):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
-    output('layout',layout())
+    switch('collocate')
+    output('layout',configure([-4,4,1,1]))
     query('mudang','c0.txt')
     switch('ngram')
-    output('ng',layout())
+    edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
+    edit.click_input()
+    send_keys('^a{BACKSPACE}')
     start_gram(2)
     summary = []
     for name in ['g2','c0']:
