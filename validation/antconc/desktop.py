@@ -218,28 +218,7 @@ try:
                 r=x.rectangle()
                 if r.top<400: continue
                 t=x.window_text()
-                if kind=='Text' and not re.search('size|slot|freq|range|span|from|to
-    switch('ngram')
-    output('ng',layout())
-    start_gram(2)
-    summary = []
-    for name in ['g2','c0']:
-        lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
-        header = next(line for line in lines if 'freq' in line.lower() and 'range' in line.lower())
-        summary.append(str(len(lines))+' '+header.replace(chr(9),',')[:85])
-    report(' / '.join(summary))
-except Exception as err:
-    frame = traceback.extract_tb(err.__traceback__)[-1]
-    details = ''
-    if stage in ('launch','window','license','open'):
-        try: details = ' '+info()[:88]
-        except Exception: pass
-    if (root/'evidence/c0.txt').exists():
-        lines=(root/'evidence/c0.txt').read_text(encoding='utf-8-sig').splitlines()
-        details=' C'+str(len(lines))+' '+next((x for x in lines if 'Freq' in x and 'Range' in x),'')[:90].replace(chr(9),',')
-    report(stage+' '+type(err).__name__+' line '+str(frame.lineno)+details)
-    raise SystemExit(1)
-,t,re.I): continue
+                if kind=='Text' and not re.search('size|slot|freq|range|span|from|to',t,re.I): continue
                 parts.append((t[:4] if kind=='Text' else kind[0])+str(r.left)+':'+str(r.top))
         return ' '.join(parts)[:186]
     def output(name,v):
@@ -247,6 +226,7 @@ except Exception as err:
     output('layout',layout())
     query('mudang','c0.txt')
     switch('ngram')
+    output('ng',layout())
     start_gram(2)
     summary = []
     for name in ['g2','c0']:
