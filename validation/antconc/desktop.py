@@ -116,8 +116,13 @@ try:
         stage = 'save '+name
         dest = root/'evidence'/name
         send_keys('^s')
-        time.sleep(2)
-        if window().class_name() != '#32770': raise RuntimeError('save dialog')
+        for _ in range(20):
+            time.sleep(1)
+            if win32gui.GetClassName(win32gui.GetForegroundWindow()) == '#32770':
+                break
+        else:
+            stage += ' '+window().class_name()+' '+window().window_text()[:26]
+            raise RuntimeError('save dialog')
         paste(str(dest))
         time.sleep(3)
         text = dest.read_text(encoding='utf-8-sig')
@@ -183,11 +188,14 @@ try:
         time.sleep(.5)
     def start_gram(n):
         global stage
+        edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
+        edit.click_input()
+        send_keys('^a{BACKSPACE}')
         set_size(n)
         stage = 'gram '+str(n)
         next(x for x in window().descendants(control_type='Button')
              if x.window_text().replace('&','')=='Start' and x.is_visible()).click_input()
-        time.sleep(5)
+        time.sleep(15)
         export(f'g{n}.txt')
     def switch(tool):
         global stage
@@ -201,10 +209,10 @@ try:
         tab.click_input()
         time.sleep(2)
         expand_page()
-    switch('ngram')
-    start_gram(2)
     switch('collocate')
     query('mudang','c0.txt')
+    switch('ngram')
+    start_gram(2)
     summary = []
     for name in ['g2','c0']:
         lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
@@ -217,5 +225,8 @@ except Exception as err:
     if stage in ('launch','window','license','open'):
         try: details = ' '+info()[:88]
         except Exception: pass
+    if (root/'evidence/c0.txt').exists():
+        lines=(root/'evidence/c0.txt').read_text(encoding='utf-8-sig').splitlines()
+        details=' C'+str(len(lines))+' '+next((x for x in lines if 'Freq' in x and 'Range' in x),'')[:90].replace(chr(9),',')
     report(stage+' '+type(err).__name__+' line '+str(frame.lineno)+details)
     raise SystemExit(1)
