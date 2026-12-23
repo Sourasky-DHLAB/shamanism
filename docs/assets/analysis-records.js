@@ -136,9 +136,15 @@
     }
     return counts;
   }
-  function collocations(streams, windowSize, exclude = () => false) {
+  function collocations(streams, windowSize, exclude = () => false, boundary = 'available') {
+    if (!['available','complete'].includes(boundary)) throw new RangeError('Unknown collocation boundary');
+    const complete = boundary === 'complete';
     const pairMap = new Map(), freq = new Map();
     let totalTokens = 0;
+    function add(a, b) {
+      const key = a + '|||' + b;
+      pairMap.set(key, (pairMap.get(key) || 0) + 1);
+    }
     for (const tokens of streams) {
       const eligible = tokens.filter(token => !exclude(token));
       totalTokens += eligible.length;
@@ -146,8 +152,12 @@
       for (let i = 0; i < tokens.length; i++) for (let j = i + 1; j < Math.min(tokens.length, i + windowSize + 1); j++) {
         const a = tokens[i], b = tokens[j];
         if (!a || !b || a === b || exclude(a) || exclude(b)) continue;
-        const key = a < b ? `${a}|||${b}` : `${b}|||${a}`;
-        pairMap.set(key, (pairMap.get(key) || 0) + 1);
+        if (complete) {
+          // Each endpoint is a potential node. Exclusions do not close gaps.
+          if (i + windowSize < tokens.length) add(a, b);
+          if (j >= windowSize) add(b, a);
+        } else if (a < b) add(a, b);
+        else add(b, a);
       }
     }
     return { pairMap, freq, totalTokens };

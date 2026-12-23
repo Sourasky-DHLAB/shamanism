@@ -403,6 +403,7 @@
           <label for="tokenizer">Tokenization</label>
           <select id="tokenizer" aria-describedby="tokenizer-help">
             <option value="legacy" selected>Legacy (original rules)</option>
+            <option value="antconc443">AntConc Default (4.4.3)</option>
             <option value="unicode">Unicode letters (NFC)</option>
             <option value="linguistic">Extended linguistic</option>
             <option value="social">Social media</option>
@@ -413,7 +414,7 @@
         <label class="check"><input id="case-sensitive" type="checkbox"><span>Case sensitive</span></label>
         <details class="token-box" id="token-options">
           <summary>Customize tokenization</summary>
-          <p class="muted">Editing a rule selects Custom. From Legacy, customization starts with Unicode letters. Case sensitivity is independent.</p>
+          <p class="muted">Editing a rule selects Custom. From Legacy or AntConc Default, customization starts with Unicode letters. Case sensitivity is independent.</p>
           <label class="check"><input type="checkbox" name="token-rule" value="hyphens"><span>Keep hyphenated words</span></label>
           <label class="check"><input type="checkbox" name="token-rule" value="apostrophes"><span>Keep internal apostrophes</span></label>
           <label class="check"><input type="checkbox" name="token-rule" value="numbers"><span>Include numbers and digits in words</span></label>
@@ -508,6 +509,14 @@
         </section>
 
         <section id="collocation" class="panel" aria-label="Collocation">
+          <label class="field" for="collocation-boundary">
+            <span>Collocation boundaries</span>
+            <select id="collocation-boundary" aria-describedby="boundary-help">
+              <option value="available" selected>Available context</option>
+              <option value="complete">Complete context (AntConc 4.4.3)</option>
+            </select>
+          </label>
+          <p id="boundary-help" class="muted"></p>
           <div id="collocation-output"></div>
         </section>
 
@@ -547,10 +556,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=settings3d" defer></script>
+  <script src="assets/analysis-records.js?v=boundaries3e5" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=settings3d" defer></script>
+  <script src="assets/analysis.js?v=boundaries3e5" defer></script>
 </body>
 </html>
 

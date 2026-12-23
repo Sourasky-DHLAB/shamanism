@@ -238,13 +238,34 @@ try:
     combos[3].click_input()
     time.sleep(1)
     options = [x for x in window().descendants(control_type='ListItem') if x.is_visible()]
-    names = [x.window_text() for x in options]
-    stage += ' '+','.join(names)[:135]
-    choice = next((i for i,name in enumerate(names) if name.strip().lower() in ('mi','mutual information','mi (mutual information)','mutual information (mi)')),None)
-    if choice is None:
-        send_keys('{HOME}mi{ENTER}')
-    else:
-        send_keys('{HOME}'+'{DOWN}'*choice+'{ENTER}')
+    names = [x.window_text() for x in options if re.search('mi|mutual|dice|ratio|score',x.window_text(),re.I)]
+    choice = next((x for x in options if re.search(r'\bMI\b|^Mutual Information in [2,4]:
+        combos[idx].click_input()
+        time.sleep(.4)
+        send_keys('{HOME}{ENTER}')
+        time.sleep(.6)
+    next(x for x in dlg.descendants(control_type='Button')
+         if x.is_visible() and x.window_text().replace('&','')=='Apply').invoke()
+    time.sleep(2)
+    if window().handle == dlg.handle:
+        send_keys('{ESC}')
+        time.sleep(1)
+    output('layout',str(screen)+' '+configure([4,4,1,None]))
+    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
+        query(term,f'c{i}.txt')
+    report('MI choices '+','.join(names))
+except Exception as err:
+    frame = traceback.extract_tb(err.__traceback__)[-1]
+    details = ''
+    if stage in ('launch','window','license','open'):
+        try: details = ' '+info()[:88]
+        except Exception: pass
+    report(stage+' '+type(err).__name__+' line '+str(frame.lineno)+details)
+    raise SystemExit(1)
+,x.window_text(),re.I)),None)
+    stage += ' '+','.join(names)[:140]
+    if choice is None: raise RuntimeError('missing MI')
+    choice.click_input()
     time.sleep(1)
     report(stage)
     for idx in [2,4]:
