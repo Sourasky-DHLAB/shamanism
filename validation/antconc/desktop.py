@@ -234,10 +234,14 @@ try:
     send_keys('^t')
     time.sleep(2)
     dlg=window()
-    if not any('Collocate Settings' in x.window_text() for x in dlg.descendants(control_type='Text')):
-        raise RuntimeError('wrong settings panel')
+    for x in dlg.descendants():
+        if x.is_visible() and x.window_text().lower() in ('collocate','collocate settings','collocate tool'):
+            x.click_input()
+            time.sleep(1)
+            break
     combos=sorted([x for x in dlg.descendants(control_type='ComboBox') if x.is_visible()],
                   key=lambda x:x.rectangle().top)
+    stage += ' '+str(len(combos))
     if len(combos)!=5: raise RuntimeError('unexpected settings')
     for idx in [2,4]:
         combos[idx].click_input()
