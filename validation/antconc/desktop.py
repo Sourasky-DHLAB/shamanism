@@ -201,9 +201,9 @@ try:
             stage+=' '+str(len(boxes))
             assert len(boxes)==5
             for combo,steps in [(boxes[0],int(case['sort']=='left')),(boxes[-1],0)]:
-                combo.element_info.element.SetFocus()
+                combo.click_input(coords=(14,10))
                 time.sleep(.5)
-                send_keys('{HOME}'+'{DOWN}'*steps)
+                send_keys('{HOME}'+'{DOWN}'*steps+'{ENTER}')
                 time.sleep(1)
             order_info='Named sort preset and Order by value'
         if case['exact']:
