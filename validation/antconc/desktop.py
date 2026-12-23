@@ -129,6 +129,30 @@ try:
 
     send_keys('^1')
     time.sleep(1)
+    def expand_page():
+        global stage
+        stage = 'pagination'
+        controls = [x for kind in ['ComboBox','Spinner','Edit']
+                    for x in window().descendants(control_type=kind)
+                    if x.is_visible() and x.is_enabled()]
+        def value(x):
+            try: return x.get_value() or x.window_text()
+            except Exception: return x.window_text()
+        for x in controls:
+            if str(value(x)).strip().split(' ')[0] != '100':
+                continue
+            x.click_input()
+            if x.element_info.control_type == 'ComboBox':
+                send_keys('{END}{ENTER}')
+            else:
+                send_keys('^a5000{ENTER}')
+            time.sleep(3)
+            return
+        stage += ' '+','.join(x.element_info.control_type+str(value(x))[:6]
+                               for x in controls if str(value(x)).isdigit())
+        if not any(str(value(x)).replace(',','') in ('5000','10000','All','50000','100000') for x in controls):
+            raise RuntimeError('page size missing')
+    expand_page()
     def query(term, dest):
         global stage
         stage = 'search '+term
@@ -149,6 +173,7 @@ try:
     stage = 'Word'
     send_keys('^7')
     time.sleep(2)
+    expand_page()
     edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled() and e.rectangle().width()>140]
     if edits:
         edit = max(edits,key=lambda e:e.rectangle().width())
