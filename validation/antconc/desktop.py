@@ -88,6 +88,9 @@ try:
         text = dest.read_text(encoding='utf-8-sig')
         print(ascii(text[:500]))
         report(name+' '+text[:160])
+        if 'results have been sav' in info().lower():
+            send_keys('{ENTER}')
+            time.sleep(1)
         return text
 
     send_keys('^1')
