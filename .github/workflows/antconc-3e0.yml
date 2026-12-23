@@ -16,8 +16,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
     outputs:
-      controlled: ${{ steps.compare.outputs.controlled }} ${{ steps.gui.outputs.controlled }}
-      sample: ${{ steps.compare.outputs.sample }} ${{ steps.gui.outputs.sample }}
+      controlled: ${{ steps.compare.outputs.controlled || steps.gui.outputs.controlled }}
+      sample: ${{ steps.compare.outputs.sample || steps.gui.outputs.sample }}
       controlledStats: ${{ steps.compare.outputs.controlledStats }}
       sampleStats: ${{ steps.compare.outputs.sampleStats }}
     steps:

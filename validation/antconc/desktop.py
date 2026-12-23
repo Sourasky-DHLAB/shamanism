@@ -127,12 +127,6 @@ try:
             time.sleep(1)
         return text
 
-    import win32api
-    r=window().rectangle()
-    screen=win32api.GetSystemMetrics(0)
-    if r.right>screen:
-        win32gui.SetWindowPos(win32gui.GetForegroundWindow(),0,screen-r.width()-8,r.top,0,0,win32con.SWP_NOSIZE)
-        time.sleep(1)
     send_keys('^1')
     time.sleep(1)
     def expand_page():
@@ -165,7 +159,7 @@ try:
     expand_page()
     def query(term, dest):
         global stage
-        stage = 'search '+term
+        stage = 'search '+term+' '+window().class_name()
         edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()]
         max(edits,key=lambda e:e.rectangle().width()).click_input()
         send_keys('^a')
@@ -184,18 +178,15 @@ try:
             width=case['w']
             stage='width '+str(width)+' '+window().class_name()
             spin=next(x for x in window().descendants(control_type='Spinner') if x.is_visible())
-            main=window()
-            rect=main.rectangle()
-            dx=max(0,spin.rectangle().right-screen+30)
-            if dx:
-                win32gui.SetWindowPos(main.handle,0,rect.left-dx,rect.top,0,0,win32con.SWP_NOSIZE)
-                time.sleep(.6)
-            spin.click_input(coords=(10,10))
+            spin.element_info.element.SetFocus()
+            time.sleep(.5)
             send_keys('^a'+str(width)+'{TAB}')
-            time.sleep(.6)
-            if dx:
-                win32gui.SetWindowPos(main.handle,0,rect.left,rect.top,0,0,win32con.SWP_NOSIZE)
-                time.sleep(.6)
+            time.sleep(2)
+            if not any(x.is_visible() and x.is_enabled() for x in window().descendants(control_type='Edit')):
+                stage += ' '+window().class_name()+' '+window().window_text()[:25]
+                send_keys('{ESC}')
+                time.sleep(1)
+                focus_app()
         if case['sort']!='archive':
             stage='sort '+case['sort']
             boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible()]

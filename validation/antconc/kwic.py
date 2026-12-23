@@ -151,8 +151,8 @@ def check(files,plan,js,kind):
             more.append(f'X{hit}/{literal}/{maxw}')
         failed |= bool(missing or extra)
     (out/'kwic-summary.json').write_text(json.dumps(report,indent=2),encoding='utf8')
-    emit(kind,' '.join(small))
-    emit(kind+'Stats',' '.join(more))
+    if len(report)==len(plan): emit(kind,' '.join(small))
+    if more: emit(kind+'Stats',' '.join(more))
     return failed
 
 if __name__=='__main__':
