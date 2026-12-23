@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 6
     outputs:
       result: ${{ steps.gui.outputs.result }}
+      summary: ${{ steps.compare.outputs.summary }}
+      details: ${{ steps.compare.outputs.details }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,7 +21,12 @@ jobs:
           sparse-checkout: |
             /validation/antconc/
             /docs/assets/analysis-records.js
-      - run: python validation/antconc/prepare.py
+      - name: Generate fixtures and compute independent reference and archive results
+        run: |
+          python validation/antconc/prepare.py
+          python validation/antconc/reference.py
+          node validation/antconc/archive.cjs
+          python validation/antconc/compare.py
       - name: Download official Windows portable release
         shell: pwsh
         run: |
@@ -37,6 +44,11 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python validation/antconc/desktop.py
+      - name: Compare Word and KWIC against Python and the verified archive baseline
+        id: compare
+        env:
+          PYTHONUTF8: "1"
+        run: python validation/antconc/compare.py --desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,6 +62,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "Probe - ${{ needs.probe.outputs.result }}"
+    name: "Result - ${{ needs.probe.outputs.summary || needs.probe.outputs.result }}"
     steps:
       - run: echo "See the Windows job for details."
+  differences:
+    needs: probe
+    if: always() && needs.probe.outputs.details != '[]' && needs.probe.outputs.details != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    name: "Differences - ${{ needs.probe.outputs.details }}"
+    steps:
+      - run: echo "Full comparison in differences.csv"

@@ -95,15 +95,30 @@ try:
 
     send_keys('^1')
     time.sleep(1)
-    edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()]
-    max(edits,key=lambda e:e.rectangle().width()).click_input()
-    send_keys('^a')
-    paste('mudang')
-    time.sleep(4)
-    hits = export('hits.txt')
+    def query(term, dest):
+        global stage
+        stage = 'search '+term
+        edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()]
+        max(edits,key=lambda e:e.rectangle().width()).click_input()
+        send_keys('^a')
+        paste(term)
+        time.sleep(3)
+        return export(dest)
+    hits = query('mudang','hits.txt')
+    query('beautiful','beautiful.txt')
+    query('ritual','ritual.txt')
+    query('go go','overlap.txt')
+    query('무당','korean.txt')
+    query('spirit world','phrase.txt')
     stage = 'Word'
     send_keys('^7')
     time.sleep(2)
+    edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled() and e.rectangle().width()>140]
+    if edits:
+        edit = max(edits,key=lambda e:e.rectangle().width())
+        if edit.window_text() in ('spirit world','mudang'):
+            edit.click_input()
+            send_keys('^a{BACKSPACE}')
     start = next(x for x in window().descendants(control_type='Button') if x.window_text().replace('&','')=='Start' and x.is_visible())
     start.click_input()
     time.sleep(4)
