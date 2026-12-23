@@ -174,9 +174,9 @@ try:
     from pywinauto import mouse
     def set_size(n):
         global stage
-        stage = 'size'
+        stage = 'size '+' '.join(x.window_text()[:14] for x in window().descendants(control_type='Text') if x.is_visible() and re.search('size|freq|range|gram|slot',x.window_text(),re.I))
         label = next(x for x in window().descendants(control_type='Text')
-                     if x.is_visible() and 'gram size' in x.window_text().lower())
+                     if x.is_visible() and 'gramsiz' in re.sub('[^a-z]', '', x.window_text().lower()))
         r = label.rectangle()
         mouse.click(coords=(r.right+16,(r.top+r.bottom)//2))
         send_keys('^a'+str(n)+'{TAB}')
@@ -189,15 +189,28 @@ try:
              if x.window_text().replace('&','')=='Start' and x.is_visible()).click_input()
         time.sleep(5)
         export(f'g{n}.txt')
-    send_keys('^5')
-    time.sleep(2)
-    w=window()
-    def coords(x):
-        r=x.rectangle()
-        return str(r.left)+':'+str(r.top)
-    texts = [x.window_text()[:14]+coords(x) for x in w.descendants(control_type='Text') if x.is_visible() and re.search(r'gram|size|slot|freq|range|span',x.window_text(),re.I)]
-    inputs = [k[0]+coords(x) for k in ['Spinner','Edit','ComboBox'] for x in w.descendants(control_type=k) if x.is_visible()]
-    report(' '.join(texts)+' '+' '.join(inputs))
+    def switch(tool):
+        global stage
+        stage = 'tab '+tool
+        w=window()
+        tabs = [x for x in w.descendants(control_type='TabItem') if x.is_visible()]
+        stage += ' '+','.join(x.window_text()[:12] for x in tabs[:12])
+        def norm(x):
+            return re.sub('[^a-z]', '', x.lower())
+        tab = next(x for x in tabs if norm(x.window_text()).startswith(tool))
+        tab.click_input()
+        time.sleep(2)
+        expand_page()
+    switch('ngram')
+    start_gram(2)
+    switch('collocate')
+    query('mudang','c0.txt')
+    summary = []
+    for name in ['g2','c0']:
+        lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
+        header = next(line for line in lines if 'freq' in line.lower() and 'range' in line.lower())
+        summary.append(str(len(lines))+' '+header.replace(chr(9),',')[:85])
+    report(' / '.join(summary))
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
