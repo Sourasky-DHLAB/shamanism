@@ -132,26 +132,30 @@ try:
     def expand_page():
         global stage
         stage = 'pagination'
-        controls = [x for kind in ['ComboBox','Spinner','Edit']
-                    for x in window().descendants(control_type=kind)
-                    if x.is_visible() and x.is_enabled()]
-        def value(x):
-            try: return x.get_value() or x.window_text()
-            except Exception: return x.window_text()
-        for x in controls:
-            if str(value(x)).strip().split(' ')[0] != '100':
-                continue
-            x.click_input()
-            if x.element_info.control_type == 'ComboBox':
-                send_keys('{END}{ENTER}')
+        w = window()
+        labels = [x for x in w.descendants(control_type='Text') if x.is_visible()
+                  and 'page size' in x.window_text().lower()]
+        combos = [x for x in w.descendants(control_type='ComboBox') if x.is_visible()]
+        def coords(x):
+            r = x.rectangle()
+            return (r.left, (r.top+r.bottom)//2)
+        stage += ' '+str([coords(x) for x in labels])+' combos '+str([coords(x) for x in combos])[:110]
+        if labels:
+            r = labels[0].rectangle()
+            nearby = [x for x in combos if abs(coords(x)[1]-(r.top+r.bottom)//2)<20
+                      and r.right-8 <= coords(x)[0] < r.right+90]
+            if nearby:
+                box = min(nearby,key=coords)
+                box.click_input()
             else:
-                send_keys('^a5000{ENTER}')
-            time.sleep(3)
-            return
-        stage += ' '+','.join(x.element_info.control_type+str(value(x))[:6]
-                               for x in controls if str(value(x)).isdigit())
-        if not any(str(value(x)).replace(',','') in ('5000','10000','All','50000','100000') for x in controls):
-            raise RuntimeError('page size missing')
+                from pywinauto import mouse
+                mouse.click(coords=(r.right+20,(r.top+r.bottom)//2))
+        else:
+            box = min(combos,key=lambda x: (coords(x)[1]//10,coords(x)[0]))
+            box.click_input()
+        time.sleep(.6)
+        send_keys('{END}{ENTER}')
+        time.sleep(3)
     expand_page()
     def query(term, dest):
         global stage
