@@ -182,11 +182,20 @@ try:
     for i,case in enumerate(plan):
         if width!=case['w']:
             width=case['w']
-            stage='width '+str(width)
+            stage='width '+str(width)+' '+window().class_name()
             spin=next(x for x in window().descendants(control_type='Spinner') if x.is_visible())
-            spin.click_input(coords=(12,10))
+            main=window()
+            rect=main.rectangle()
+            dx=max(0,spin.rectangle().right-screen+30)
+            if dx:
+                win32gui.SetWindowPos(main.handle,0,rect.left-dx,rect.top,0,0,win32con.SWP_NOSIZE)
+                time.sleep(.6)
+            spin.click_input(coords=(10,10))
             send_keys('^a'+str(width)+'{TAB}')
             time.sleep(.6)
+            if dx:
+                win32gui.SetWindowPos(main.handle,0,rect.left,rect.top,0,0,win32con.SWP_NOSIZE)
+                time.sleep(.6)
         if case['sort']!='archive':
             stage='sort '+case['sort']
             boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible()]

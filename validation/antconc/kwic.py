@@ -74,6 +74,46 @@ def export(i):
         result.append((Path(f).name,l,m,r))
     return result
 
+def key(line):
+    return (line[0],*map(words,line[1:4]))
+
+def ranking(expected,actual,sort):
+    index=7 if sort=='left' else 8
+    lookup={key(x):x for x in expected}
+    assert len(lookup)==len(expected)
+    keys=[x[index] for x in expected]
+    # The reference order uses the archive's English collation. Independently
+    # verify stable ties and monotonic primary ordering for ASCII-only keys.
+    plain=[k for k in keys if k.isascii()]
+    assert plain==sorted(plain)
+    assert all(a[index]!=b[index] or a[-1]<b[-1] for a,b in zip(expected,expected[1:]))
+    ac=[lookup[key(x)] for x in actual]
+    order={k:i for i,k in enumerate(dict.fromkeys(keys))}
+    inversions=inner=0
+    for i,a in enumerate(ac):
+        for b in ac[i+1:]:
+            inversions+=order[a[index]]>order[b[index]]
+            inner+=bool(a[index] and b[index] and order[a[index]]>order[b[index]])
+    return dict(same_rank=sum(a[-1]==b[-1] for a,b in zip(ac,expected)),
+                primary_inversions=inversions,nonempty_inversions=inner,
+                empty_neighbor=keys.count(''),distinct_keys=len(order),
+                first_empty=not bool(ac[0][index]),last_empty=not bool(ac[-1][index]))
+
+def content(line):
+    # Retain punctuation and emoji between the first and last letter of
+    # the entire displayed excerpt, ignoring TSV whitespace presentation.
+    text=''.join(line[1:4])
+    start=next(i for i,c in enumerate(text) if c.isalpha())
+    stop=next(i for i,c in enumerate(reversed(text)) if c.isalpha())
+    return ' '.join(text[start:len(text)-stop].split())
+
+def match_text(s):
+    return ' '.join(s.strip().split())
+
+def hit_text(s):
+    letters=[i for i,c in enumerate(s) if c.isalpha()]
+    return match_text(s[letters[0]:letters[-1]+1]) if letters else ''
+
 def check(files,plan,js,kind):
     report=[]
     small=[]
@@ -85,8 +125,6 @@ def check(files,plan,js,kind):
             failed=True
             small.append('missing'+str(i))
             break
-        def key(line):
-            return (line[0],*map(words,line[1:4]))
         ref=Counter(key(e) for e in expected)
         obs=Counter(map(key,actual))
         missing=sum((ref-obs).values())
@@ -98,7 +136,19 @@ def check(files,plan,js,kind):
         maxw=max((max(len(words(x[1])),len(words(x[3]))) for x in actual),default=0)
         report.append(dict(case,archive=len(expected),desktop=len(actual),matched=matches,unique=unique,literal=literal,hit=hit,missing=missing,extra=extra,maxw=maxw))
         small.append(f'{len(actual)}/{matches}/{unique}')
-        more.append(f'{hit}/{literal}/{maxw}')
+        if matches==len(expected)==len(actual) and unique==matches:
+            lookup={key(x):x for x in expected}
+            raw_hits=sum(x[2]==lookup[key(x)][2] for x in actual)
+            joined=sum(content(x)==content(lookup[key(x)]) for x in actual)
+            core=sum(hit_text(x[2])==hit_text(lookup[key(x)][2]) for x in actual)
+            report[-1].update(raw_hits=raw_hits,joined=joined,core=core)
+            more.append(f'{literal}/{raw_hits}/{joined}/{core}')
+            if case['sort']!='archive':
+                ranks=ranking(expected,actual,case['sort'])
+                report[-1].update(ranks)
+                more[-1]='S'+','.join(str(int(v)) for v in ranks.values())
+        else:
+            more.append(f'X{hit}/{literal}/{maxw}')
         failed |= bool(missing or extra)
     (out/'kwic-summary.json').write_text(json.dumps(report,indent=2),encoding='utf8')
     emit(kind,' '.join(small))
