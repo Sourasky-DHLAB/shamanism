@@ -1,7 +1,7 @@
-name: AntConc 3E.2
+name: AntConc 3E.3
 on:
   push:
-    branches: [experiment/antconc-3e2]
+    branches: [experiment/antconc-3e3]
     paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**', 'docs/assets/analysis-records.js']
 permissions:
   contents: read
@@ -21,14 +21,16 @@ jobs:
           sparse-checkout: |
             /validation/antconc/
             /docs/assets/analysis-records.js
-      - name: Generate fixtures and compute independent reference and archive results
+            /docs/assets/archive-loader.js
+            /docs/assets/media-url.js
+            /docs/data/*.json
+      - name: Stratify the snapshot and compare production code with Python
         shell: bash
         run: |
           python validation/antconc/test_controls.py
-          python validation/antconc/prepare.py
-          python validation/antconc/reference.py
+          node validation/antconc/sample.cjs
           node validation/antconc/archive.cjs
-          python validation/antconc/compare.py
+          python validation/antconc/real.py
       - name: Download official Windows portable release
         shell: pwsh
         run: |
@@ -51,14 +53,15 @@ jobs:
         id: compare
         env:
           PYTHONUTF8: "1"
-        run: python validation/antconc/compare.py --desktop
+        run: python validation/antconc/real.py --desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: antconc-443-controlled
+          name: antconc-443-aggregate-500
           retention-days: 14
           path: |
-            evidence/
+            evidence/aggregate.json
+            evidence/sample.json
             portable-sha256.txt
   diagnostic:
     needs: probe
@@ -70,9 +73,9 @@ jobs:
       - run: echo "See the Windows job for details."
   differences:
     needs: probe
-    if: always() && needs.probe.outputs.details != '[]' && needs.probe.outputs.details != ''
+    if: always() && needs.probe.outputs.details != ''
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "Differences - ${{ needs.probe.outputs.details }}"
+    name: "KWIC AC/Py/bad files - ${{ needs.probe.outputs.details }}"
     steps:
-      - run: echo "Full comparison in differences.csv"
+      - run: echo "Aggregate comparison in aggregate.json"

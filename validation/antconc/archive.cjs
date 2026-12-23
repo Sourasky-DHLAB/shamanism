@@ -14,7 +14,7 @@ function analyze(sensitive=false, excluded=new Set(), profile='unicode') {
     records:stats.records,total:stats.total,retained:stats.retained,streams,
     words:Object.fromEntries(stats.rows.map(r=>[r.term,[r.count,r.records,r.perMillion,r.rangePercent]])),
     bigrams:Object.fromEntries(A.ngrams(rows,2,t=>excluded.has(t))),
-    hits:Object.fromEntries(cases.queries.map(q=>[q,A.kwic(docs,q,6,sensitive,Infinity,profile)
+    hits:Object.fromEntries(require('./queries.json').map(q=>[q,A.kwic(docs,q,6,sensitive,Infinity,profile)
       .map(h=>[h.doc.id,h.position,h.start,h.end])]))
   };
 }

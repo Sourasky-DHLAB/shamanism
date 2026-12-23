@@ -4,7 +4,7 @@ from pywinauto.keyboard import send_keys
 import win32clipboard, win32gui, win32con
 root = pathlib.Path.cwd()
 files = sorted((root/'evidence/corpus').glob('*.txt'))
-assert len(files)==30
+assert len(files)==500
 ui = Desktop(backend='uia')
 stage = 'launch'
 def report(msg):
@@ -40,7 +40,7 @@ try:
     time.sleep(4)
     wins[0].set_focus()
     stage = 'window'
-    print(ascii(info()))
+    report(stage)
     if 'license' in window().window_text().lower():
         stage = 'license'
         dialog = window()
@@ -55,7 +55,7 @@ try:
         if len(accept)!=1: raise RuntimeError('inspect license buttons')
         accept[0].click_input()
         time.sleep(5)
-        print(ascii(info()))
+        report(stage)
     if 'antconc' not in window().window_text().lower(): raise RuntimeError('unexpected window')
     stage = 'open'
     send_keys('^n')
@@ -66,7 +66,7 @@ try:
     paste(str(files[0].parent))
     time.sleep(2)
     items = [x for x in window().descendants(control_type='ListItem')
-             if re.match(r'^\d\d_', x.window_text())]
+             if re.match(r'^\d{3}', x.window_text())]
     # UI Automation only exposes the visible part of a virtualized list.
     if not items: raise RuntimeError('No fixture files visible')
     items[0].click_input()
@@ -75,7 +75,7 @@ try:
     if not all(item.is_selected() for item in items):
         raise RuntimeError('Incomplete visible selection')
     send_keys('{ENTER}')
-    time.sleep(6)
+    time.sleep(14)
     def file_warning():
         if 'The following user file' in info() and window().window_text() == 'Warning':
             details = [x.window_text() for x in window().descendants() if x.window_text()]
@@ -92,10 +92,10 @@ try:
         time.sleep(.5)
         if 'Use as target corpus' in info():
             next(x for x in dialog.descendants(control_type='Button') if x.window_text()=='OK').click_input()
-        time.sleep(3)
+        time.sleep(12)
     file_warning()
     stage = 'search'
-    print(ascii(info()))
+    report(stage)
     if 'antconc' not in window().window_text().lower(): raise RuntimeError('corpus dialog')
 
     labels = [x.window_text() for x in window().descendants(control_type='Text') if x.window_text()]
@@ -110,8 +110,7 @@ try:
         paste(str(dest))
         time.sleep(3)
         text = dest.read_text(encoding='utf-8-sig')
-        print(ascii(text[:500]))
-        report(name+' '+text[:160])
+        report('Saved '+name)
         if 'results have been sav' in info().lower():
             send_keys('{ENTER}')
             time.sleep(1)
@@ -133,31 +132,24 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    hits = query('mudang','hits.txt')
-    query('beautiful','beautiful.txt')
-    query('ritual','ritual.txt')
-    query('go go','overlap.txt')
-    query('무당','korean.txt')
-    query('spirit world','phrase.txt')
-    query('beautiful beautiful','repeat.txt')
-    query('boundary marker','boundary.txt')
+    queries = json.loads(pathlib.Path(__file__).with_name('queries.json').read_text(encoding='utf-8'))
+    for i,term in enumerate(queries):
+        query(term,f'q{i}.txt')
     stage = 'Word'
     send_keys('^7')
     time.sleep(2)
     edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled() and e.rectangle().width()>140]
     if edits:
         edit = max(edits,key=lambda e:e.rectangle().width())
-        if edit.window_text() in ('boundary marker','spirit world','mudang'):
+        if edit.window_text() in queries:
             edit.click_input()
             send_keys('^a{BACKSPACE}')
     start = next(x for x in window().descendants(control_type='Button') if x.window_text().replace('&','')=='Start' and x.is_visible())
     start.click_input()
     time.sleep(4)
     words = export('word.txt')
-    report('W '+words[:95]+' K '+hits[:100])
+    report('Exported Word and eight KWIC searches')
 except Exception as err:
-    traceback.print_exc()
-    report(stage+' '+str(err)[:65])
-    try: report(stage+' '+str(err)[:45]+' '+info())
-    except Exception: pass
-    raise
+    frame = traceback.extract_tb(err.__traceback__)[-1]
+    report(stage+' '+type(err).__name__+' line '+str(frame.lineno))
+    raise SystemExit(1)
