@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [controlled]
+        kind: [controlled, sample]
     runs-on: windows-2022
     timeout-minutes: 15
     env:

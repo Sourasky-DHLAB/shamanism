@@ -27,7 +27,6 @@ def prepare(kind):
     if controlled:
         tests.extend([('pivot',6,False,d) for d in ('left','right')])
     tests.append(('NODE' if controlled else 'Mudang',6,True,'archive'))
-    tests=[t for t in tests if t[0]=="pivot"]
     plan=[dict(q=q,w=w,exact=exact,sort=sort) for q,w,exact,sort in tests]
     (out/'plan.json').write_text(json.dumps(plan),encoding='utf8')
 
@@ -70,11 +69,13 @@ def export(i):
         if path.with_suffix('.txt.empty').exists(): return []
         return None
     lines=path.read_text(encoding='utf-8-sig').splitlines()
-    assert lines[0].split('\t')==['File','KPF','Left Context','Hit','Right Context']
+    headers=lines[0].split('\t')
+    columns=[headers.index(k) for k in ['File','Left Context','Hit','Right Context']]
     result=[]
     for line in lines[1:]:
         if not line: continue
-        f,_,l,m,r=line.split('\t')
+        cells=line.split('\t')
+        f,l,m,r=[cells[j] for j in columns]
         result.append((Path(f).name,l,m,r))
     return result
 
@@ -164,6 +165,7 @@ def check(files,plan,js,kind):
             if case['sort']!='archive':
                 ranks=ranking(expected,actual,case['sort'])
                 report[-1].update(ranks)
+                if case['q']=='pivot': failed |= ranks['same_rank']!=6
                 more[-1]='S'+','.join(str(int(v)) for v in ranks.values())
         else:
             more.append(f'X{hit}/{literal}/{maxw}')
