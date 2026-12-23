@@ -132,6 +132,14 @@ try:
             time.sleep(1)
         return text
 
+    # Keep the rightmost controls on screen on hosted desktops.
+    handle = win32gui.GetForegroundWindow()
+    import win32api
+    screen = win32api.GetSystemMetrics(0)
+    r = window().rectangle()
+    if r.right > screen:
+        win32gui.SetWindowPos(handle,0,screen-r.width()-8,r.top,0,0,win32con.SWP_NOSIZE)
+        time.sleep(1)
     send_keys('^1')
     time.sleep(1)
     def expand_page():
@@ -184,6 +192,7 @@ try:
         assert len(spins)==4
         actual=[]
         for box,value in zip(spins,values):
+            if value is None: continue
             box.click_input(coords=(12,10))
             send_keys('^a'+str(value)+'{TAB}')
             time.sleep(.25)
@@ -199,11 +208,11 @@ try:
         return ','.join(actual)
     def start_gram(n):
         global stage
-        config = configure([n,0,2,1])
+        config = configure([n,0,2,None])
         output('ng',config)
         stage = 'gram '+str(n)
         next(x for x in window().descendants(control_type='Button')
-             if x.window_text().replace('&','')=='Start' and x.is_visible()).click_input()
+             if x.window_text().replace('&','')=='Start' and x.is_visible()).invoke()
         time.sleep(7)
         export(f'g{n}.txt')
     def switch(tool):
@@ -221,7 +230,7 @@ try:
     def output(name,v):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
     switch('collocate')
-    output('layout',configure([-4,4,1,1]))
+    output('layout',str(screen)+' '+configure([4,4,1,None]))
     query('mudang','c0.txt')
     switch('ngram')
     edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
