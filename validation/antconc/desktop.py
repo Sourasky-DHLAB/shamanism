@@ -38,7 +38,18 @@ try:
         if wins and wins[0].rectangle().width()>600: break
     if not wins: raise RuntimeError('no AntConc window')
     time.sleep(4)
-    wins[0].set_focus()
+    def focus_app():
+        for _ in range(25):
+            candidates = [w for w in ui.windows() if 'antconc' in w.window_text().lower() and w.rectangle().width()>600]
+            if candidates:
+                candidates[0].set_focus()
+                time.sleep(1)
+                title = window().window_text().lower()
+                if 'license' in title or 'antconc' in title:
+                    return
+            time.sleep(1)
+        raise RuntimeError('window focus timeout')
+    focus_app()
     stage = 'window'
     report(stage)
     if 'license' in window().window_text().lower():
@@ -55,7 +66,7 @@ try:
         if len(accept)!=1: raise RuntimeError('inspect license buttons')
         accept[0].click_input()
         time.sleep(5)
-        report(stage)
+        focus_app()
     if 'antconc' not in window().window_text().lower(): raise RuntimeError('unexpected window')
     stage = 'open'
     send_keys('^n')
@@ -151,5 +162,9 @@ try:
     report('Exported Word and eight KWIC searches')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
-    report(stage+' '+type(err).__name__+' line '+str(frame.lineno))
+    details = ''
+    if stage in ('launch','window','license','open'):
+        try: details = ' '+info()[:88]
+        except Exception: pass
+    report(stage+' '+type(err).__name__+' line '+str(frame.lineno)+details)
     raise SystemExit(1)
