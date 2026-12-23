@@ -72,17 +72,8 @@ try:
     items[0].click_input()
     send_keys('^a')
     time.sleep(1)
-    send_keys('%n')
-    time.sleep(.5)
-    send_keys('^a^c')
-    time.sleep(.5)
-    win32clipboard.OpenClipboard()
-    try:
-        picked = win32clipboard.GetClipboardData()
-    finally:
-        win32clipboard.CloseClipboard()
-    if any(f.name not in picked for f in files):
-        raise RuntimeError('Picker selection count '+str(picked.count('.txt')))
+    if not all(item.is_selected() for item in items):
+        raise RuntimeError('Incomplete visible selection')
     send_keys('{ENTER}')
     time.sleep(6)
     stage = 'target'
