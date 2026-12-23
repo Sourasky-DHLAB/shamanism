@@ -218,8 +218,10 @@ try:
         while True:
             stage = f'gram {n} page {page}'
             w = window()
-            label = next(x for x in w.descendants(control_type='Text') if x.is_visible()
-                         and re.fullmatch(r'[0-9,]+ to [0-9,]+ of [0-9,]+',x.window_text()))
+            labels = [x for x in w.descendants(control_type='Text') if x.is_visible()
+                      and 90<x.rectangle().top<190]
+            stage += ' '+','.join(re.sub(r'[^0-9/]', '', x.window_text()) for x in labels)
+            label = next(x for x in labels if len(re.findall(r'\d+',x.window_text().replace(',','')))==3)
             first,last,total = map(int,re.findall(r'\d+',label.window_text().replace(',','')))
             stage += f' {first}/{last}/{total}'
             assert first == (page-1)*5000+1 and last==min(page*5000,total)
@@ -272,14 +274,15 @@ try:
         send_keys('{ESC}')
         time.sleep(1)
     output('layout',str(screen)+' '+configure([4,4,1,None]))
-    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
-        query(term,f'c{i}.txt')
     switch('ngram')
     edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
     edit.click_input()
     send_keys('^a{BACKSPACE}')
     for n in [2,3,4,5]:
         start_gram(n)
+    switch('collocate')
+    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
+        query(term,f'c{i}.txt')
     report('Saved four sequence and five collocate tables')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
