@@ -208,7 +208,7 @@ try:
         return ','.join(actual)
     def start_gram(n):
         global stage
-        config = configure([n,0,2,None])
+        config = configure([n,0,1,1])
         output('ng',config)
         stage = 'gram '+str(n)
         next(x for x in window().descendants(control_type='Button')
@@ -230,27 +230,21 @@ try:
     def output(name,v):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
     switch('collocate')
-    output('layout',str(screen)+' '+configure([4,4,1,None]))
-    query('mudang','c0.txt')
+    output('layout',str(screen)+' '+configure([4,4,1,1]))
+    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
+        query(term,f'c{i}.txt')
     switch('ngram')
     edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
     edit.click_input()
     send_keys('^a{BACKSPACE}')
-    start_gram(2)
-    summary = []
-    for name in ['g2','c0']:
-        lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
-        header = next(line for line in lines if 'freq' in line.lower() and 'range' in line.lower())
-        summary.append(str(len(lines))+' '+header.replace(chr(9),',')[:85])
-    report(' / '.join(summary))
+    for n in [2,3,4,5]:
+        start_gram(n)
+    report('Saved four sequence and five collocate tables')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
     if stage in ('launch','window','license','open'):
         try: details = ' '+info()[:88]
         except Exception: pass
-    if (root/'evidence/c0.txt').exists():
-        lines=(root/'evidence/c0.txt').read_text(encoding='utf-8-sig').splitlines()
-        details=' C'+str(len(lines))+' '+next((x for x in lines if 'Freq' in x and 'Range' in x),'')[:90].replace(chr(9),',')
     report(stage+' '+type(err).__name__+' line '+str(frame.lineno)+details)
     raise SystemExit(1)

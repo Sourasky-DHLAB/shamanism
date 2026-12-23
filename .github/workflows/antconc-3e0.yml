@@ -12,8 +12,7 @@ jobs:
     outputs:
       result: ${{ steps.gui.outputs.result }}
       summary: ${{ steps.compare.outputs.summary }}
-      details: ${{ steps.gui.outputs.layout }}
-      ng: ${{ steps.gui.outputs.ng }}
+      details: ${{ steps.compare.outputs.details }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +31,9 @@ jobs:
           node validation/antconc/sample.cjs
           node validation/antconc/archive.cjs
           python validation/antconc/real.py
+          node validation/antconc/sequences.cjs
+          python validation/antconc/test_sequences.py
+          python validation/antconc/sequences.py
       - name: Download official Windows portable release
         shell: pwsh
         run: |
@@ -50,12 +52,18 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python validation/antconc/desktop.py
+      - name: Compare N-Gram and Collocate tables
+        id: compare
+        env:
+          PYTHONUTF8: "1"
+        run: python validation/antconc/sequences.py --desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: antconc-443-aggregate-500
           retention-days: 14
           path: |
+            evidence/sequences-summary.json
             evidence/aggregate.json
             evidence/sample.json
             portable-sha256.txt
@@ -72,13 +80,6 @@ jobs:
     if: always() && needs.probe.outputs.details != ''
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "${{ needs.probe.outputs.details }}"
+    name: "Collocates types/total/self/bad/side - ${{ needs.probe.outputs.details }}"
     steps:
-      - run: echo "Aggregate comparison in aggregate.json"
-  toolbar:
-    needs: probe
-    if: always()
-    runs-on: ubuntu-latest
-    name: "NGram - ${{ needs.probe.outputs.ng }}"
-    steps:
-      - run: echo "Toolbar"
+      - run: echo "Aggregate comparison in sequences-summary.json"
