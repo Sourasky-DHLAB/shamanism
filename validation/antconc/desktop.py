@@ -1,7 +1,7 @@
 import json, os, time, subprocess, pathlib, re, traceback
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
-import win32clipboard, win32gui
+import win32clipboard, win32gui, win32con
 root = pathlib.Path.cwd()
 files = sorted((root/'evidence/corpus').glob('*.txt'))
 assert len(files)==30
@@ -16,7 +16,7 @@ def paste(text):
     win32clipboard.OpenClipboard()
     try:
         win32clipboard.EmptyClipboard()
-        win32clipboard.SetClipboardText(text)
+        win32clipboard.SetClipboardText(text, win32con.CF_UNICODETEXT)
     finally:
         win32clipboard.CloseClipboard()
     send_keys('^v')
