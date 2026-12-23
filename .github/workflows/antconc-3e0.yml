@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: windows-2022
-    timeout-minutes: 6
+    timeout-minutes: 10
     outputs:
       result: ${{ steps.gui.outputs.result }}
       summary: ${{ steps.compare.outputs.summary }}
@@ -22,7 +22,9 @@ jobs:
             /validation/antconc/
             /docs/assets/analysis-records.js
       - name: Generate fixtures and compute independent reference and archive results
+        shell: bash
         run: |
+          python validation/antconc/test_controls.py
           python validation/antconc/prepare.py
           python validation/antconc/reference.py
           node validation/antconc/archive.cjs
@@ -31,7 +33,8 @@ jobs:
         shell: pwsh
         run: |
           $url = 'https://www.laurenceanthony.net/software/antconc/releases/AntConc443/win/AntConc-4.4.3-windows-x64-portable.zip'
-          Invoke-WebRequest -Uri $url -OutFile portable.zip -TimeoutSec 90
+          curl.exe -fSL --retry 2 --retry-all-errors --retry-delay 5 --connect-timeout 25 --max-time 125 $url -o portable.zip
+          if ($LASTEXITCODE -ne 0) { throw 'AntConc download failed' }
           (Get-FileHash portable.zip -Algorithm SHA256).Hash | Set-Content -Path portable-sha256.txt
           Expand-Archive portable.zip -DestinationPath app
           $exe = Get-ChildItem app -Recurse -File -Filter 'AntConc*.exe' | Select-Object -First 1
