@@ -76,7 +76,15 @@ try:
         raise RuntimeError('Incomplete visible selection')
     send_keys('{ENTER}')
     time.sleep(6)
+    def file_warning():
+        if 'The following user file' in info() and window().window_text() == 'Warning':
+            details = [x.window_text() for x in window().descendants() if x.window_text()]
+            (root/'evidence'/'import-warning.json').write_text(json.dumps(details), encoding='utf-8')
+            next(x for x in window().descendants(control_type='Button') if x.window_text()=='OK').click_input()
+            time.sleep(3)
+
     stage = 'target'
+    file_warning()
     if 'Use as target corpus' in info():
         dialog = window()
         target = next(x for x in dialog.descendants() if x.window_text()=='Use as target corpus')
@@ -85,6 +93,7 @@ try:
         if 'Use as target corpus' in info():
             next(x for x in dialog.descendants(control_type='Button') if x.window_text()=='OK').click_input()
         time.sleep(3)
+    file_warning()
     stage = 'search'
     print(ascii(info()))
     if 'antconc' not in window().window_text().lower(): raise RuntimeError('corpus dialog')
