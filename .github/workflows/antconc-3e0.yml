@@ -1,7 +1,7 @@
-name: AntConc 3E.3
+name: AntConc 3E.4
 on:
   push:
-    branches: [experiment/antconc-3e3]
+    branches: [experiment/antconc-3e4]
     paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**', 'docs/assets/analysis-records.js']
 permissions:
   contents: read
@@ -49,11 +49,6 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python validation/antconc/desktop.py
-      - name: Compare Word and KWIC against Python and the verified archive baseline
-        id: compare
-        env:
-          PYTHONUTF8: "1"
-        run: python validation/antconc/real.py --desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,6 +71,6 @@ jobs:
     if: always() && needs.probe.outputs.details != ''
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    name: "KWIC AC/Py/bad files - ${{ needs.probe.outputs.details }}"
+    name: "Pair and sequence checks - ${{ needs.probe.outputs.details }}"
     steps:
       - run: echo "Aggregate comparison in aggregate.json"

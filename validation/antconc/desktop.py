@@ -171,24 +171,38 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    queries = json.loads(pathlib.Path(__file__).with_name('queries.json').read_text(encoding='utf-8'))
-    for i,term in enumerate(queries):
-        query(term,f'q{i}.txt')
-    stage = 'Word'
-    send_keys('^7')
+    from pywinauto import mouse
+    def set_size(n):
+        global stage
+        stage = 'size'
+        label = next(x for x in window().descendants(control_type='Text')
+                     if x.is_visible() and 'gram size' in x.window_text().lower())
+        r = label.rectangle()
+        mouse.click(coords=(r.right+16,(r.top+r.bottom)//2))
+        send_keys('^a'+str(n)+'{TAB}')
+        time.sleep(.5)
+    def start_gram(n):
+        global stage
+        set_size(n)
+        stage = 'gram '+str(n)
+        next(x for x in window().descendants(control_type='Button')
+             if x.window_text().replace('&','')=='Start' and x.is_visible()).click_input()
+        time.sleep(5)
+        export(f'g{n}.txt')
+    send_keys('^5')
     time.sleep(2)
     expand_page()
-    edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled() and e.rectangle().width()>140]
-    if edits:
-        edit = max(edits,key=lambda e:e.rectangle().width())
-        if edit.window_text() in queries:
-            edit.click_input()
-            send_keys('^a{BACKSPACE}')
-    start = next(x for x in window().descendants(control_type='Button') if x.window_text().replace('&','')=='Start' and x.is_visible())
-    start.click_input()
-    time.sleep(4)
-    words = export('word.txt')
-    report('Exported Word and eight KWIC searches')
+    start_gram(2)
+    send_keys('^6')
+    time.sleep(2)
+    expand_page()
+    query('mudang','c0.txt')
+    summary = []
+    for name in ['g2','c0']:
+        lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
+        header = next(line for line in lines if 'freq' in line.lower() and 'range' in line.lower())
+        summary.append(str(len(lines))+' '+header.replace(chr(9),',')[:85])
+    report(' / '.join(summary))
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
