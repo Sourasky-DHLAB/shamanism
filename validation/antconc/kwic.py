@@ -164,8 +164,6 @@ def check(files,plan,js,kind):
                 more[-1]='S'+','.join(str(int(v)) for v in ranks.values())
         else:
             more.append(f'X{hit}/{literal}/{maxw}')
-            if kind=='controlled' and i==1 and files['001.txt'].startswith('alpha bravo'):
-                more.append(repr(next((x for x in actual if x[0]=='001.txt'),None))[:108])
         failed |= bool(missing or extra)
     (out/'kwic-summary.json').write_text(json.dumps(report,indent=2),encoding='utf8')
     if len(report)==len(plan): emit(kind,' '.join(small)+' native '+','.join(raw))

@@ -199,7 +199,11 @@ try:
             option=next((x for x in window().descendants(control_type='ListItem')
                          if x.is_visible() and x.window_text().strip().lower()=='sort to '+case['sort']),None)
             if option is None: raise RuntimeError('sort preset not found')
-            option.click_input()
+            choices=[x.window_text().strip().lower() for x in option.parent().children(control_type='ListItem')]
+            index=choices.index('sort to '+case['sort'])
+            send_keys('{HOME}'+'{DOWN}'*index+'{ENTER}')
+            time.sleep(1)
+            if window().class_name()=='Progman': focus_app()
             time.sleep(1)
         if case['exact']:
             stage='case'
