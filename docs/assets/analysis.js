@@ -67,6 +67,7 @@
         els.notice.hidden = false;
       }
       runAnalysis();
+      bindSettings();
     } catch (error) {
       els.notice.textContent = `${error.message}. Open this site through a local web server rather than directly from the file system.`;
       els.notice.hidden = false;
@@ -242,6 +243,8 @@
       }
     }
     const stats = AnalysisRecords.wordStats(streams, excluded);
+    state.counts = {posts:state.filtered.length, records:docs.length, total:stats.total,
+      removed:stats.removed, retained:stats.retained, types:stats.types, retainedTypes:stats.rows.length};
     renderSummary(docs, stats);
     words.rows = stats.rows;
     filterWords();
@@ -299,8 +302,12 @@
   }
 
   function downloadCsv(name, content) {
+    downloadFile(name,content,'text/csv;charset=utf-8');
+  }
+
+  function downloadFile(name, content, type) {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([content], {type:'text/csv;charset=utf-8'}));
+    link.href = URL.createObjectURL(new Blob([content], {type}));
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -464,6 +471,193 @@
         </div>
       </div>
     `).join('');
+  }
+
+  // Only these controls are portable. Never look up arbitrary selectors from a file.
+  const engine = 'shamanism-analysis-3D.1';
+  const checks = ['commentsOnly','caseSensitive','builtin','custom'];
+  const choices = ['collection','type','tokenizer','size'];
+  const limits = { ngramSize:[2,5], windowSize:[2,10], contextSize:[3,20], minCount:[1], minRange:[1] };
+  const values = inputs => Object.fromEntries(inputs.map(input => [input.value, input.checked]));
+  const inRange = (input, min, max = Number.MAX_SAFE_INTEGER) => clampInt(input.value, min, max);
+
+  function captureSettings() {
+    const controls = {};
+    for (const key of checks) controls[key] = els[key].checked;
+    for (const key of choices) controls[key] = els[key].value;
+    for (const [key,bounds] of Object.entries(limits)) controls[key] = inRange(els[key], ...bounds);
+    return {
+      controls, sources:values(els.sources), rules:values(els.rules),
+      from:els.from.value, to:els.to.value,
+      builtInWords:[...STOP_WORDS], uploaded:uploadedFile,
+      panel:document.querySelector('.tab.active').dataset.panel,
+      frequency:{search:els.search.value, sort:words.sort, direction:words.direction, page:words.page},
+      kwic:{term:els.kwicTerm.value, sort:kw.sortEl.value, size:kw.sizeEl.value,
+        sample:inRange(kw.sampleEl,0), seed:kw.seedEl.value, page:kw.page}
+    };
+  }
+
+  function validateSettings(file) {
+    const requireValue = (condition, message = 'Invalid or incomplete settings file.') => {
+      if (!condition) throw new Error(message);
+    };
+    const text = v => typeof v === 'string' && !/[\r\n]/.test(v);
+    const integer = (v, min = 1, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= min && v <= max;
+    const validChoice = (input, value) => [...input.options].some(option => option.value === value);
+    requireValue(file?.format === 'shamanism-settings' && file.version === 1 && file.engine === engine,
+      'Choose a compatible archive analysis settings file (version 1).');
+    const s = file.settings;
+    const c = s?.controls, w = s?.frequency, k = s?.kwic;
+    requireValue(c && w && k && file.corpus && typeof file.savedAt === 'string' && Number.isFinite(Date.parse(file.savedAt)));
+    const digest = /^[a-f0-9]{64}$/;
+    requireValue(digest.test(file.corpus.sha256) && digest.test(file.archive?.sha256));
+    for (const key of ['posts','records','total','removed','retained','types','retainedTypes','hits','matchingRecords']) {
+      requireValue(integer(file.corpus[key],0));
+    }
+    for (const key of checks) requireValue(typeof c[key] === 'boolean');
+    for (const key of choices) requireValue(validChoice(els[key], c[key]),
+      'A saved collection, content type or option is unavailable. Check that the complete archive has loaded.');
+    for (const [key,bounds] of Object.entries(limits)) requireValue(integer(c[key], ...bounds));
+    for (const input of els.sources) requireValue(typeof s.sources?.[input.value] === 'boolean');
+    for (const input of els.rules) {
+      const checked = s.rules?.[input.value];
+      requireValue(typeof checked === 'boolean' && (c.tokenizer === 'custom' ||
+        checked === !!AnalysisRecords.options(c.tokenizer)[input.value]));
+    }
+    for (const date of [s.from,s.to]) {
+      requireValue(date === '' || (text(date) && /^\d{4}-\d\d-\d\d$/.test(date) && !date.startsWith('0000') &&
+        Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date));
+    }
+    requireValue(['frequency','collocation','ngrams','kwic'].includes(s.panel));
+    requireValue(text(w.search) && els.sorters.some(button => button.dataset.sort === w.sort) &&
+      [1,-1].includes(w.direction) && integer(w.page));
+    requireValue(text(k.term) && text(k.seed) && k.seed.length <= 100 && integer(k.page) && integer(k.sample,0) &&
+      validChoice(kw.sizeEl,k.size) && validChoice(kw.sortEl,k.sort));
+    requireValue(JSON.stringify(s.builtInWords) === JSON.stringify([...STOP_WORDS]), 'The built-in stopword list has changed.');
+    requireValue(!c.custom || s.uploaded);
+    if (s.uploaded !== null) {
+      requireValue(text(s.uploaded?.name) && typeof s.uploaded.text === 'string' &&
+        new TextEncoder().encode(s.uploaded.text).length <= 1024 * 1024);
+      AnalysisRecords.parseStopwords(s.uploaded.text, c.tokenizer === 'custom' ? s.rules : c.tokenizer);
+    }
+    return s;
+  }
+
+  function restoreSettings(s) {
+    clearUpload();
+    for (const key of checks) els[key].checked = s.controls[key];
+    for (const key of [...choices,...Object.keys(limits)]) els[key].value = s.controls[key];
+    for (const input of els.sources) input.checked = s.sources[input.value];
+    for (const input of els.rules) input.checked = s.rules[input.value];
+    els.from.value = s.from;
+    els.to.value = s.to;
+    uploadedFile = s.uploaded && {name:s.uploaded.name, text:s.uploaded.text};
+    els.custom.disabled = !uploadedFile;
+    syncProfile();
+    document.querySelector('#token-options').open = s.controls.tokenizer === 'custom';
+    els.search.value = s.frequency.search;
+    words.sort = s.frequency.sort;
+    words.direction = s.frequency.direction;
+    els.kwicTerm.value = s.kwic.term;
+    kw.sortEl.value = s.kwic.sort;
+    kw.sizeEl.value = s.kwic.size;
+    kw.sampleEl.value = s.kwic.sample;
+    kw.seedEl.value = s.kwic.seed;
+    runAnalysis();
+    showPage(s.frequency.page);
+    showKwic(s.kwic.page);
+    document.querySelector('[data-panel="' + s.panel + '"]').click();
+  }
+
+  async function fingerprint(value) {
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+  }
+
+  async function snapshot() {
+    const settings = captureSettings();
+    const corpus = {...state.counts, hits:kw.all.length, matchingRecords:kw.records};
+    const archive = {generatedAt:state.archive.generatedAt || null, collections:state.archive.collections.map(c => c.id),
+      posts:state.posts.length};
+    const records = kw.docs.map(d => [d.id,d.sourceType,d.recordId,d.text,d.recordAuthor,d.sourceDate]);
+    const selected = state.filtered.map(p => p.id);
+    const savedAt = new Date().toISOString();
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    state.archiveHash ??= fingerprint(state.posts);
+    [archive.sha256,corpus.sha256] = await Promise.all([state.archiveHash,fingerprint([selected,records])]);
+    return {format:'shamanism-settings',version:1,engine,savedAt,timeZone,archive,corpus,settings};
+  }
+
+  function bindSettings() {
+    const save = document.querySelector('#settings-save');
+    const load = document.querySelector('#settings-load');
+    const input = document.querySelector('#settings-file');
+    const status = document.querySelector('#settings-status');
+    const layout = document.querySelector('.analysis-layout');
+    function report(message, warning = false) {
+      status.textContent = message;
+      status.classList.toggle('warning',warning);
+    }
+    async function busy(action) {
+      save.disabled = load.disabled = layout.inert = true;
+      try { await action(); }
+      catch (error) { report(error.message, true); }
+      finally { save.disabled = load.disabled = layout.inert = false; }
+    }
+    if (!globalThis.crypto?.subtle) {
+      report('Save and load require an HTTPS or localhost connection.', true);
+      return;
+    }
+    save.disabled = load.disabled = false;
+    save.addEventListener('click', () => busy(async () => {
+      if (kw.searched !== els.kwicTerm.value.trim()) renderKwic(kw.docs);
+      const file = await snapshot();
+      validateSettings(file);
+      const content = JSON.stringify(file,null,2);
+      if (new TextEncoder().encode(content).length > 8 * 1024 * 1024) {
+        throw new Error('Settings exceed 8 MB. Shorten the search text before saving.');
+      }
+      downloadFile('analysis-' + file.savedAt.slice(0,19).replace(/:/g,'-') + 'Z.json',
+        content, 'application/json;charset=utf-8');
+      report('Settings exported for ' + formatNumber(file.corpus.records) + ' records and ' +
+        formatNumber(file.corpus.total) + ' tokens.');
+    }));
+    load.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const selected = input.files[0];
+      input.value = '';
+      if (!selected) return;
+      return busy(async () => {
+        if (selected.size > 8 * 1024 * 1024) throw new Error('Choose a settings file smaller than 8 MB.');
+        let file;
+        try { file = JSON.parse(await selected.text()); }
+        catch { throw new Error('Cannot read this file. Choose a JSON file from Save settings.'); }
+        const settings = validateSettings(file);
+        const previous = captureSettings();
+        try {
+          restoreSettings(settings);
+          const current = await snapshot();
+          const changed = Object.keys(current.corpus).some(key => current.corpus[key] !== file.corpus[key]);
+          const archiveChanged = current.archive.sha256 !== file.archive.sha256;
+          const summary = 'Loaded settings from ' + new Date(file.savedAt).toLocaleString() + '. ';
+          if (changed) {
+            report(summary + 'The selected records, order or results have changed. Saved ' +
+              formatNumber(file.corpus.records) + ' records and ' + formatNumber(file.corpus.total) +
+              ' tokens. Now ' + formatNumber(current.corpus.records) + ' records and ' +
+              formatNumber(current.corpus.total) + ' tokens. Check the corpus before comparing results.', true);
+          } else if (archiveChanged) {
+            report(summary + 'The archive changed. The selected records and counts still match.', true);
+          } else {
+            report(summary + 'The archive, selected records and counts match. ' +
+              formatNumber(current.corpus.records) + ' records and ' + formatNumber(current.corpus.total) + ' tokens.');
+          }
+        } catch (error) {
+          restoreSettings(previous);
+          throw error;
+        }
+      });
+    });
   }
 
   function tableWrap(head1, head2, rows, extraHeaders = []) {

@@ -1,0 +1,103 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+const read = file => fs.readFileSync(__dirname + '/../docs/' + file, 'utf8');
+
+// Exercise the page's download, file input and rendering handlers in a fresh session.
+async function session(word = 'alpha') {
+  const html = read('analysis.html');
+  let download;
+  function element(value = '') {
+    return {value, checked:false, options:[], dataset:{}, classList:{toggle(){}},
+      add(option){this.options.push(option)}, addEventListener(name,fn){this[name]=fn},
+      replaceChildren(){}, setAttribute(){}, removeAttribute(){}, click(){}};
+  }
+  const nodes = {};
+  const get = selector => nodes[selector] ??= element();
+  const checks = name => [...html.matchAll(new RegExp('<input [^>]*name="' + name + '"[^>]*value="([^"]+)"( checked)?','g'))]
+    .map(m => ({...element(m[1]),checked:!!m[2], defaultChecked:!!m[2]}));
+  const sources = checks('source'), rules = checks('token-rule');
+  const sorters = [...html.matchAll(/data-sort="([^"]+)"/g)].map(m => ({...element(),dataset:{sort:m[1]},parentElement:element()}));
+  for (const [,id,body] of html.matchAll(/<select id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+    const el = get('#'+id);
+    for (const [,attrs,label] of body.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)) {
+      const value = attrs.match(/value="([^"]*)"/)?.[1] ?? label;
+      if (!el.options.length || attrs.includes('selected')) el.value = value;
+      el.add({value});
+    }
+  }
+  get('.tab.active').dataset.panel = 'frequency';
+  for (const panel of ['frequency','kwic']) get('[data-panel="'+panel+'"]').click = () => {
+    get('.tab.active').dataset.panel = panel;
+  };
+  const document = {...element(), querySelector:get, createElement:()=>element(),
+    querySelectorAll:s=>s.includes('source') ? sources : s.includes('token-rule') ? rules : s.includes('data-sort') ? sorters : []};
+  const posts = [{id:'post',collectionIds:['test'],contentType:'Image',datePosted:'2025-01-02',
+    caption:word + ' Café ' + '무당 '.repeat(130),comments:[{id:'c',text:'beta'}]}];
+  const ctx = vm.createContext({document, crypto:webcrypto, TextEncoder, Blob,
+    URL:{createObjectURL:blob=>{download=blob;return 'blob:test'}},setTimeout(){},
+    Option:function(label,value){this.value=value}, ArchiveLoader:{
+      load:async()=>({collections:[{id:'test',title:'Test'}]}),flatten:()=>posts}});
+  for (const name of ['analysis-records','analysis']) vm.runInContext(read('assets/'+name+'.js'),ctx);
+  await document.DOMContentLoaded();
+  assert(!get('#notice').textContent,get('#notice').textContent);
+  get('#clear-btn').click();
+  return {get,sources,rules,sorters,async save(){
+    await get('#settings-save').click();
+    assert(download,get('#settings-status').textContent);
+    return JSON.parse(await download.text());
+  },async load(data){
+    get('#settings-file').files = [new Blob([JSON.stringify(data)])];
+    await get('#settings-file').change();
+    return get('#settings-status').textContent;
+  }};
+}
+
+test('portable analysis settings restore the same sample, page, stopwords and source selection', async () => {
+  const {get,sources,rules,sorters,save} = await session();
+  get('#collection-filter').value = 'test';
+  get('#type-filter').value = 'Image';
+  get('#date-from').value = '2025-01-01';
+  sources[1].checked = false;
+  get('#tokenizer').value = 'social';
+  get('#tokenizer').change();
+  const accents = rules.find(r=>r.value==='ignoreDiacritics');
+  accents.checked = true;
+  accents.change();
+  get('#builtin-stopwords').checked = false;
+  await get('#stopwords-file').change({target:{files:[{name:'list.txt',text:async()=> 'Café\n'}]}});
+  get('#kwic-term').value = '무당';
+  get('#kwic-sample').value = '65';
+  get('#kwic-seed').value = 'seminar';
+  get('#kwic-sort').value = 'left';
+  get('#word-search').value = '무';
+  get('#run-btn').click();
+  sorters[1].click();
+  get('#kwic-next').click();
+  get('[data-panel="kwic"]').click();
+  const saved = await save();
+  assert.equal(saved.corpus.hits,130);
+  assert.equal(saved.corpus.removed,1);
+  assert.equal(saved.settings.kwic.page,2);
+  assert(!JSON.stringify(saved).includes('alpha'));
+  const other = await session();
+  assert.match(await other.load(saved),/counts match/);
+  assert.equal(other.get('#kwic-output').innerHTML,get('#kwic-output').innerHTML);
+  assert.equal(other.get('#word-rows').innerHTML,get('#word-rows').innerHTML);
+  assert.deepEqual((await other.save()).settings,saved.settings);
+  const changed = await session('omega');
+  assert.match(await changed.load(saved),/have changed/);
+});
+
+test('invalid or unavailable settings leave the analysis untouched', async () => {
+  const {save,load} = await session();
+  const saved = await save();
+  for (const patch of [{version:23},{settings:{...saved.settings,panel:'invalid'}},
+    {settings:{...saved.settings,uploaded:{name:'a',text:'two words'}}},
+    {settings:{...saved.settings,controls:{...saved.settings.controls,collection:'missing'}}}]) {
+    assert.match(await load({...saved,...patch}),/compatible|Invalid|one stopword|unavailable/);
+    assert.deepEqual((await save()).settings,saved.settings);
+  }
+});

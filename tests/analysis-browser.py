@@ -151,6 +151,19 @@ def run():
                 page.locator(control).click()
             with result.value.path().open(encoding='utf-8-sig', newline='') as f:
                 assert len(list(csv.DictReader(f))) == count
+        original = page.locator('.kwic-item').all_text_contents()
+        with page.expect_download() as result:
+            page.locator('#settings-save').click()
+        saved = result.value.path().read_bytes()
+        assert json.loads(saved)['corpus']['hits'] == 127
+        page.reload()
+        expect(page.locator('#settings-load')).to_be_enabled()
+        page.locator('#settings-file').set_input_files({
+            'name':'research.json','mimeType':'application/json','buffer':saved})
+        expect(page.locator('#settings-status')).to_contain_text('counts match')
+        expect(page.locator('#kwic')).to_be_visible()
+        expect(page.locator('#kwic-sample')).to_have_value('7')
+        assert page.locator('.kwic-item').all_text_contents() == original
         assert not errors, errors
         browser.close()
     server.shutdown()

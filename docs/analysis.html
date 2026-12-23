@@ -34,6 +34,11 @@
       line-height: 1.5;
     }
 
+    .settings-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 18px; }
+    .settings-bar p { margin:0; flex:1 1 330px; }
+    .settings-bar button:disabled { opacity:.5; cursor:wait; }
+    #settings-status:not(:empty) { flex-basis:100%; font-size:14px; color:#185844; }
+    #settings-status.warning:not(:empty) { color:#8a3803; font-weight:600; }
     .analysis-layout {
       display: grid;
       grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
@@ -349,6 +354,14 @@
 
     <div id="notice" class="notice" hidden></div>
 
+    <section class="settings-bar analysis-card" aria-label="Analysis settings">
+      <button type="button" id="settings-save" disabled>Save settings</button>
+      <button type="button" class="secondary" id="settings-load" disabled>Load settings</button>
+      <input type="file" id="settings-file" accept=".json,application/json" hidden>
+      <p class="muted">Save a JSON file to repeat or share this analysis. It includes search terms and uploaded stopwords, even when switched off. Loading replaces the current settings and reruns the analysis on the available archive.</p>
+      <p id="settings-status" role="status"></p>
+    </section>
+
     <div class="analysis-layout">
       <aside class="analysis-card">
         <h2>Corpus controls</h2>
@@ -534,10 +547,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=kwic3c" defer></script>
+  <script src="assets/analysis-records.js?v=settings3d" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=kwic3c" defer></script>
+  <script src="assets/analysis.js?v=settings3d" defer></script>
 </body>
 </html>
 
