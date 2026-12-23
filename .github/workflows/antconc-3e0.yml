@@ -1,0 +1,117 @@
+name: AntConc 3E.0
+on:
+  push:
+    branches: [experiment/antconc-3e0]
+    paths: [.github/workflows/antconc-3e0.yml]
+permissions: {}
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    outputs:
+      result: ${{ steps.gui.outputs.result }}
+    steps:
+      - name: Download official Windows portable release
+        shell: pwsh
+        run: |
+          $url = 'https://www.laurenceanthony.net/software/antconc/releases/AntConc443/win/AntConc-4.4.3-windows-x64-portable.zip'
+          Invoke-WebRequest -Uri $url -OutFile portable.zip -TimeoutSec 90
+          Get-FileHash portable.zip
+          Expand-Archive portable.zip -DestinationPath app
+          $exe = Get-ChildItem app -Recurse -File -Filter 'AntConc*.exe' | Select-Object -First 1
+          if (!$exe) { throw 'No AntConc executable found' }
+          "ANTCONC=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Install UI driver
+        run: python -m pip install pywinauto==0.6.9
+      - name: Exercise Quick Corpus and KWIC
+        id: gui
+        shell: python
+        run: |
+          import os, time, subprocess, pathlib, re, traceback
+          from pywinauto import Desktop
+          from pywinauto.keyboard import send_keys
+          import win32clipboard, win32gui
+          root = pathlib.Path.cwd()
+          files = [root/'one.txt', root/'two.txt']
+          for f,n in zip(files,[10,5]):
+              f.write_text(' '.join(['mudang']*n), encoding='utf-8')
+          dest = root/'hits.txt'
+          ui = Desktop(backend='uia')
+          stage = 'launch'
+          def report(msg):
+              msg = re.sub(r'[^a-zA-Z0-9 .,:_/-]', ' ', str(msg))[:205]
+              print(msg,flush=True)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+                  print('result='+msg,file=out)
+          def paste(text):
+              win32clipboard.OpenClipboard()
+              try:
+                  win32clipboard.EmptyClipboard()
+                  win32clipboard.SetClipboardText(text)
+              finally:
+                  win32clipboard.CloseClipboard()
+              send_keys('^v')
+              time.sleep(.5)
+              send_keys('{ENTER}')
+          def window():
+              return ui.window(handle=win32gui.GetForegroundWindow()).wrapper_object()
+          def info():
+              w = window()
+              return w.window_text()+' '+ ' '.join(x.window_text()[:40] for x in w.descendants() if x.element_info.control_type in ['Text','Button','Edit'] and x.window_text())[:160]
+          try:
+              exe = pathlib.Path(os.environ['ANTCONC'])
+              proc = subprocess.Popen([str(exe)],cwd=exe.parent)
+              for _ in range(45):
+                  time.sleep(1)
+                  wins = [w for w in ui.windows() if 'antconc' in w.window_text().lower()]
+                  if wins and wins[0].rectangle().width()>600: break
+              if not wins: raise RuntimeError('no AntConc window')
+              time.sleep(4)
+              wins[0].set_focus()
+              stage = 'window'
+              print(info())
+              if 'antconc' not in window().window_text().lower(): raise RuntimeError('unexpected window')
+              stage = 'open'
+              send_keys('^n')
+              time.sleep(2)
+              if window().class_name() != '#32770': raise RuntimeError('no file dialog')
+              paste(' '.join('"'+str(f)+'"' for f in files))
+              time.sleep(6)
+              stage = 'search'
+              print(info())
+              if 'antconc' not in window().window_text().lower(): raise RuntimeError('corpus dialog')
+              send_keys('^1')
+              time.sleep(1)
+              edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()]
+              if not edits: raise RuntimeError('no query edit')
+              max(edits,key=lambda e:e.rectangle().width()).click_input()
+              send_keys('^amudang{ENTER}')
+              time.sleep(4)
+              stage = 'export'
+              print(info())
+              send_keys('^s')
+              time.sleep(2)
+              if window().class_name() != '#32770': raise RuntimeError('no save dialog')
+              paste(str(dest))
+              time.sleep(3)
+              stage = 'verify'
+              content = dest.read_text(encoding='utf-8-sig')
+              print(content[:2500])
+              rows = [s for s in content.splitlines() if 'mudang' in s.lower()]
+              a,b = [sum(f.name in r for r in rows) for f in files]
+              report(f'Exported rows {len(rows)} one {a} two {b}')
+              if (len(rows),a,b)!=(15,10,5): raise RuntimeError('unexpected counts')
+          except Exception as err:
+              traceback.print_exc()
+              report(stage+' '+str(err)[:65])
+              try: report(stage+' '+str(err)[:45]+' '+info())
+              except Exception: pass
+              raise
+  diagnostic:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    name: "Probe - ${{ needs.probe.outputs.result }}"
+    steps:
+      - run: echo "See the Windows job for details."
