@@ -18,6 +18,7 @@ def prepare(kind):
         assert read(out/'sample.json')['sha256']=='67d1bf62690a99b95c9eb9e5d41434fa821b438e5004185d1f232ad23526b659'
     terms=['node','go go','thank you','무당','café','absent'] if controlled else read(here/'queries.json')
     target=terms[0]
+    if controlled: terms.insert(0,terms.pop())
     tests=[(q,6,False,'archive') for q in terms]
     for w in [3,20]:
         tests.append((target,w,False,'archive'))
@@ -118,6 +119,7 @@ def check(files,plan,js,kind):
     report=[]
     small=[]
     more=[]
+    raw=[]
     failed=False
     for i,(case,expected) in enumerate(zip(plan,js)):
         actual=export(i)
@@ -125,6 +127,19 @@ def check(files,plan,js,kind):
             failed=True
             small.append('missing'+str(i))
             break
+        original=expected
+        native=sum((Counter(map(key,original))&Counter(map(key,actual))).values())
+        raw.append(str(native))
+        expected=[]
+        # The desktop span starts at the first match token on the right.
+        for e in original:
+            end=e[6]+case['w']
+            text=files[e[0]]
+            t=list(tokens(text,False,True))
+            edge=t[end-1][2] if end<len(t) else len(text.encode('utf-16-le'))//2
+            new=e.copy()
+            new[3]=text.encode('utf-16-le')[2*e[5]:2*edge].decode('utf-16-le') if edge>=e[5] else ''
+            expected.append(new)
         ref=Counter(key(e) for e in expected)
         obs=Counter(map(key,actual))
         missing=sum((ref-obs).values())
@@ -134,7 +149,7 @@ def check(files,plan,js,kind):
         literal=sum((Counter(tuple(x[:4]) for x in expected)&Counter(actual)).values())
         hit=sum((Counter((x[0],words(x[2])) for x in expected)&Counter((x[0],words(x[2])) for x in actual)).values())
         maxw=max((max(len(words(x[1])),len(words(x[3]))) for x in actual),default=0)
-        report.append(dict(case,archive=len(expected),desktop=len(actual),matched=matches,unique=unique,literal=literal,hit=hit,missing=missing,extra=extra,maxw=maxw))
+        report.append(dict(case,native=native,archive=len(expected),desktop=len(actual),matched=matches,unique=unique,literal=literal,hit=hit,missing=missing,extra=extra,maxw=maxw))
         small.append(f'{len(actual)}/{matches}/{unique}')
         if matches==len(expected)==len(actual) and unique==matches:
             lookup={key(x):x for x in expected}
@@ -149,9 +164,11 @@ def check(files,plan,js,kind):
                 more[-1]='S'+','.join(str(int(v)) for v in ranks.values())
         else:
             more.append(f'X{hit}/{literal}/{maxw}')
+            if kind=='controlled' and i==1 and files['001.txt'].startswith('alpha bravo'):
+                more.append(repr(next((x for x in actual if x[0]=='001.txt'),None))[:108])
         failed |= bool(missing or extra)
     (out/'kwic-summary.json').write_text(json.dumps(report,indent=2),encoding='utf8')
-    if len(report)==len(plan): emit(kind,' '.join(small))
+    if len(report)==len(plan): emit(kind,' '.join(small)+' native '+','.join(raw))
     if more: emit(kind+'Stats',' '.join(more))
     return failed
 

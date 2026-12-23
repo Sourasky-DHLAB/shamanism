@@ -187,18 +187,27 @@ try:
                 send_keys('{ESC}')
                 time.sleep(1)
                 focus_app()
+        if window().class_name()=='QMessageBox':
+            send_keys('{ENTER}')
+            time.sleep(1)
         if case['sort']!='archive':
             stage='sort '+case['sort']
             boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible()]
             box=min(boxes,key=lambda x:(x.rectangle().left,x.rectangle().top))
             box.click_input()
             time.sleep(.6)
-            send_keys('{HOME}'+('{DOWN}' if case['sort']=='left' else '')+'{ENTER}')
+            option=next((x for x in window().descendants(control_type='ListItem')
+                         if x.is_visible() and x.window_text().strip().lower()=='sort to '+case['sort']),None)
+            if option is None: raise RuntimeError('sort preset not found')
+            option.click_input()
             time.sleep(1)
         if case['exact']:
             stage='case'
             check=next(x for x in window().descendants(control_type='CheckBox') if x.is_visible() and x.window_text().replace('&','').strip()=='Case')
             if not check.get_toggle_state(): check.click_input()
+        if window().class_name()=='QMessageBox':
+            send_keys('{ENTER}')
+            time.sleep(1)
         query(case['q'],f'q{i}.txt')
     report('Exported all queries')
 except Exception as err:
