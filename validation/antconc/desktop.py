@@ -214,7 +214,24 @@ try:
         next(x for x in window().descendants(control_type='Button')
              if x.window_text().replace('&','')=='Start' and x.is_visible()).invoke()
         time.sleep(7)
-        export(f'g{n}.txt')
+        page = 1
+        while True:
+            stage = f'gram {n} page {page}'
+            w = window()
+            label = next(x for x in w.descendants(control_type='Text') if x.is_visible()
+                         and re.fullmatch(r'[0-9,]+ to [0-9,]+ of [0-9,]+',x.window_text()))
+            first,last,total = map(int,re.findall(r'\d+',label.window_text().replace(',','')))
+            stage += f' {first}/{last}/{total}'
+            assert first == (page-1)*5000+1 and last==min(page*5000,total)
+            y = label.rectangle().top
+            buttons = sorted([x for x in w.descendants(control_type='Button') if x.is_visible()
+                              and abs(x.rectangle().top-y)<5],key=lambda x:x.rectangle().left)
+            export(f'g{n}.txt' if page==1 else f'g{n}p{page}.txt')
+            if last==total: break
+            stage = f'next {n} page {page} controls {len(buttons)}'
+            buttons[-1].invoke()
+            time.sleep(4)
+            page+=1
     def switch(tool):
         global stage
         stage = 'tab '+tool
@@ -229,15 +246,41 @@ try:
         expand_page()
     def output(name,v):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
+    switch('collocate')
+    stage = 'collocate thresholds'
+    send_keys('^t')
+    time.sleep(2)
+    dlg=window()
+    for x in dlg.descendants():
+        if x.is_visible() and x.window_text().lower() in ('collocate','collocate settings','collocate tool'):
+            x.click_input()
+            time.sleep(1)
+            break
+    combos=sorted([x for x in dlg.descendants(control_type='ComboBox') if x.is_visible()],
+                  key=lambda x:x.rectangle().top)
+    stage += ' '+str(len(combos))
+    if len(combos)!=5: raise RuntimeError('unexpected settings')
+    for idx in [2,4]:
+        combos[idx].click_input()
+        time.sleep(.4)
+        send_keys('{HOME}{ENTER}')
+        time.sleep(.6)
+    next(x for x in dlg.descendants(control_type='Button')
+         if x.is_visible() and x.window_text().replace('&','')=='Apply').invoke()
+    time.sleep(2)
+    if window().handle == dlg.handle:
+        send_keys('{ESC}')
+        time.sleep(1)
+    output('layout',str(screen)+' '+configure([4,4,1,None]))
+    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
+        query(term,f'c{i}.txt')
     switch('ngram')
-    start_gram(2)
-    parts=[]
-    for k in ['Button','Spinner','ComboBox','Edit','Text']:
-        for x in window().descendants(control_type=k):
-            r=x.rectangle()
-            if x.is_visible() and 100<r.top<180:
-                parts.append(k[0]+str(r.left)+'/'+str(r.top)+' '+x.window_text()[:18])
-    report(' '.join(parts))
+    edit = max([e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled()],key=lambda e:e.rectangle().width())
+    edit.click_input()
+    send_keys('^a{BACKSPACE}')
+    for n in [2,3,4,5]:
+        start_gram(n)
+    report('Saved four sequence and five collocate tables')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''

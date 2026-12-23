@@ -52,6 +52,31 @@ def around(rows,node,span):
                 right.update(row[i+1:i+span+1])
     return left,right
 
+
+def complete_sides(rows,node,span):
+    # AntConc treats each side of a node independently at a file boundary.
+    left,right = Counter(),Counter()
+    for row in rows:
+        for i,w in enumerate(row):
+            if w!=node: continue
+            if i>=span:
+                left.update(row[i-span:i])
+            if i+span<len(row):
+                right.update(row[i+1:i+1+span])
+    return left,right
+
+
+def from_grams(grams,node):
+    # An independent projection of the archive's production five-gram map.
+    left,right = Counter(),Counter()
+    for gram,count in grams.items():
+        seq = gram.split(' ')
+        if seq[-1]==node:
+            for w in seq[:-1]: left[w]+=count
+        if seq[0]==node:
+            for w in seq[1:]: right[w]+=count
+    return left,right
+
 def read_export(name):
     from compare import table
     import re
@@ -83,7 +108,12 @@ def desktop(rows,grams,results):
     errors = 0
     summary,details = [],[]
     for n in sizes:
-        data = read_export(f'g{n}')
+        data = {}
+        for page in range(1,1+(len(grams[n])+4999)//5000):
+            part = read_export(f'g{n}' if page==1 else f'g{n}p{page}')
+            if data.keys() & part.keys():
+                raise ValueError('duplicate across pages')
+            data.update(part)
         counts = {k:v['freq'] for k,v in data.items()}
         ranges = Counter()
         for row in rows:
@@ -97,21 +127,23 @@ def desktop(rows,grams,results):
     results['collocates'] = {}
     for i,node in enumerate(nodes):
         data = read_export(f'c{i}')
-        self_count = data.pop(node,{}).get('freqlr',0)
         total = {k:v['freqlr'] for k,v in data.items()}
         left = {k:v['freql'] for k,v in data.items()}
         right = {k:v['freqr'] for k,v in data.items()}
         l,r = around(rows,node,4)
-        l.pop(node,None)
-        r.pop(node,None)
-        bad = differences(l+r,total)
-        side = differences(l,left)+differences(r,right)
+        full_l,full_r = complete_sides(rows,node,4)
+        assert (full_l,full_r) == from_grams(grams[5],node)
+        bad = differences(full_l+full_r,total)
+        side = differences(full_l,left)+differences(full_r,right)
         errors += bad+side
-        match = sum((l+r)[k]!=v for k,v in total.items())
-        directions = '/'.join(str(sum(side.values())) for side in (left,right))
-        results['collocates'][node] = dict(types=len(data),total=sum(total.values()),
-            self_excluded=self_count,frequency_errors=bad,directional_errors=side)
-        details.append(f'{node} {len(data)}/{sum(total.values())}/{self_count}/{bad}/{side}/{match}/{directions}')
+        self_count = total.pop(node,0)
+        native = l+r
+        native.pop(node,None)
+        raw = differences(native,total)
+        results['collocates'][node] = dict(types=len(total),total=sum(total.values()),
+            self_excluded=self_count,native_types=len(native),native_total=sum(native.values()),
+            native_differences=raw,complete_side_errors=bad,directional_errors=side)
+        details.append(f'{node} {len(total)}/{sum(total.values())}/{self_count}/{raw}/{bad}/{side}')
     emit('details',' '.join(details))
     return errors
 
