@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
-import unicodedata
+
 
 OUT = Path('evidence')
 diffs = []
@@ -27,10 +27,6 @@ def table(path):
     return [row for row in csv.reader(data.splitlines(), delimiter='\t', quoting=csv.QUOTE_NONE) if any(row)]
 
 
-def normalize(s):
-    return unicodedata.normalize('NFC', s.lower())
-
-
 def word_list(path):
     rows = table(path)
     def column(header, names):
@@ -48,9 +44,11 @@ def word_list(path):
     for row in rows[i+1:]:
         if len(row) <= max(term, freq, span):
             raise ValueError('Incomplete word row '+str(row))
-        key = normalize(row[term])
+        # Preserve AntConc's distinct Unicode forms. Merging file ranges would
+        # double-count records containing both composed and decomposed forms.
+        key = row[term]
         if key in result:
-            raise ValueError('Multiple Word rows for '+key)
+            raise ValueError('Repeated exact Word entry '+ascii(key)+' '+str(row))
         result[key] = [int(row[freq]),int(row[span])]
     if not result:
         raise ValueError('No AntConc words')
@@ -99,7 +97,7 @@ def main(desktop):
         writer = csv.writer(f)
         writer.writerow(['Engine','Check','Python expected','Observed'])
         writer.writerows(diffs)
-    message = ' | '.join(summary)
+    message = ' / '.join(summary)
     (OUT/'summary.txt').write_text(message+'\n',encoding='utf-8')
     print(message, diffs[:5])
     return message
@@ -118,6 +116,6 @@ if __name__ == '__main__':
         if 'GITHUB_OUTPUT' in os.environ:
             with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:
                 print('summary='+ ' '.join(msg.split())[:200],file=out)
-                print('details='+ ' '.join(str(diffs[:8]).split())[:205],file=out)
+                print('details='+ ' '.join(str([ (r[1].split('/')[-1],r[2],r[3]) for r in diffs[:12] ]).split())[:215],file=out)
     if diffs:
         raise SystemExit(1)

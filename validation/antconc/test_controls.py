@@ -32,6 +32,10 @@ class Controls(unittest.TestCase):
                              'mudang\t\t\t1\t15\t2\t170454.545\t0.069\n',encoding='utf-8-sig')
         self.assertEqual(compare.word_list(self.path),{'mudang':[15,2]})
 
+    def test_distinct_unicode_entries(self):
+        self.path.write_text('Type\tFreq\tRange\n무당\t2\t2\n무당\t1\t1\n',encoding='utf-8')
+        self.assertEqual(len(compare.word_list(self.path)),2)
+
     def test_file_identity(self):
         self.path.write_text('File\tKPF\tLeft Context\tHit\tRight Context\n'
                              'a.txt\t1\t\tgo\t go\na.txt\t2\tgo \tgo\t\n',encoding='utf-8')
