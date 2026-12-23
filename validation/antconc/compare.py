@@ -58,6 +58,9 @@ def word_list(path):
 
 
 def concordance(path, valid):
+    empty = path.with_name(path.name+'.empty')
+    if not path.exists() and empty.exists() and 'no hits found' in empty.read_text(encoding='utf-8').lower():
+        return Counter()
     rows = table(path)
     result = Counter()
     for row in rows:
@@ -79,14 +82,15 @@ def main(desktop):
             check = maps if isinstance(value,dict) else compare
             check('archive', mode+'/'+metric, value, archive[mode][metric])
     baseline = reference['baseline']
-    summary = [f'Archive vs Python {len(diffs)} differences across 3 profiles']
+    summary = [f'JS-Py diff {len(diffs)}']
     if desktop:
         words = word_list(OUT/'word.txt')
         original = len(diffs)
         maps('AntConc','frequency and range',{t:v[:2] for t,v in baseline['words'].items()},words)
-        summary.append(f'Word {len(words)} types {sum(v[0] for v in words.values())} tokens {len(diffs)-original} different rows')
+        summary.append(f'Word {len(words)} types {sum(v[0] for v in words.values())} tokens diff {len(diffs)-original}')
         for q, file in [('mudang','hits.txt'),('beautiful','beautiful.txt'),('ritual','ritual.txt'),
-                        ('go go','overlap.txt'),('무당','korean.txt'),('spirit world','phrase.txt')]:
+                        ('go go','overlap.txt'),('무당','korean.txt'),('spirit world','phrase.txt'),
+                        ('beautiful beautiful','repeat.txt'),('boundary marker','boundary.txt')]:
             hits = concordance(OUT/file,baseline['streams'])
             expected = Counter(row[0] for row in baseline['hits'][q])
             maps('AntConc','KWIC/'+q,expected,hits)

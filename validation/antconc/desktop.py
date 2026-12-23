@@ -1,4 +1,4 @@
-import os, time, subprocess, pathlib, re, traceback
+import json, os, time, subprocess, pathlib, re, traceback
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 import win32clipboard, win32gui
@@ -61,7 +61,21 @@ try:
     send_keys('^n')
     time.sleep(2)
     if window().class_name() != '#32770': raise RuntimeError('no file dialog')
-    paste(' '.join('"'+str(f)+'"' for f in files))
+    # Avoid the native filename field's length limit for multiple absolute paths.
+    send_keys('^l')
+    paste(str(files[0].parent))
+    time.sleep(2)
+    items = [x for x in window().descendants(control_type='ListItem')
+             if re.match(r'^\d\d_', x.window_text())]
+    if len(items) != len(files):
+        raise RuntimeError(f'File picker exposes {len(items)} of {len(files)}')
+    items[0].click_input()
+    send_keys('^a')
+    time.sleep(1)
+    selected = sum(x.is_selected() for x in items)
+    if selected != len(files):
+        raise RuntimeError(f'Only {selected} selected')
+    send_keys('{ENTER}')
     time.sleep(6)
     stage = 'target'
     if 'Use as target corpus' in info():
@@ -76,6 +90,8 @@ try:
     print(ascii(info()))
     if 'antconc' not in window().window_text().lower(): raise RuntimeError('corpus dialog')
 
+    labels = [x.window_text() for x in window().descendants(control_type='Text') if x.window_text()]
+    (root/'evidence'/'target.json').write_text(json.dumps(labels), encoding='utf-8')
     def export(name):
         global stage
         stage = 'save '+name
@@ -103,6 +119,11 @@ try:
         send_keys('^a')
         paste(term)
         time.sleep(3)
+        if 'no hits found' in info().lower():
+            (root/'evidence'/(dest+'.empty')).write_text(info(), encoding='utf-8')
+            send_keys('{ENTER}')
+            time.sleep(1)
+            return ''
         return export(dest)
     hits = query('mudang','hits.txt')
     query('beautiful','beautiful.txt')
@@ -110,13 +131,15 @@ try:
     query('go go','overlap.txt')
     query('무당','korean.txt')
     query('spirit world','phrase.txt')
+    query('beautiful beautiful','repeat.txt')
+    query('boundary marker','boundary.txt')
     stage = 'Word'
     send_keys('^7')
     time.sleep(2)
     edits = [e for e in window().descendants(control_type='Edit') if e.is_visible() and e.is_enabled() and e.rectangle().width()>140]
     if edits:
         edit = max(edits,key=lambda e:e.rectangle().width())
-        if edit.window_text() in ('spirit world','mudang'):
+        if edit.window_text() in ('boundary marker','spirit world','mudang'):
             edit.click_input()
             send_keys('^a{BACKSPACE}')
     start = next(x for x in window().descendants(control_type='Button') if x.window_text().replace('&','')=='Start' and x.is_visible())
