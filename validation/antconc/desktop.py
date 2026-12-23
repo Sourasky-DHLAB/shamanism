@@ -171,63 +171,27 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    plan=json.loads((root/'evidence/plan.json').read_text(encoding='utf8'))
-    width=None
-    order_info=''
-    for i,case in enumerate(plan):
-        if width!=case['w']:
-            width=case['w']
-            stage='width '+str(width)+' '+window().class_name()
-            spin=next(x for x in window().descendants(control_type='Spinner') if x.is_visible())
-            spin.element_info.element.SetFocus()
-            time.sleep(.5)
-            send_keys('^a'+str(width)+'{TAB}')
-            time.sleep(2)
-            if not any(x.is_visible() and x.is_enabled() for x in window().descendants(control_type='Edit')):
-                stage += ' '+window().class_name()+' '+window().window_text()[:25]
-                send_keys('{ESC}')
-                time.sleep(1)
-                focus_app()
-        if window().class_name()=='QMessageBox':
-            send_keys('{ENTER}')
-            time.sleep(1)
-        if case['sort']!='archive':
-            stage='sort '+case['sort']
-            boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible()]
-            box=min(boxes,key=lambda x:(x.rectangle().left,x.rectangle().top))
-            box.click_input()
-            time.sleep(.6)
-            option=next((x for x in window().descendants(control_type='ListItem')
-                         if x.is_visible() and x.window_text().strip().lower()=='sort to '+case['sort']),None)
-            if option is None: raise RuntimeError('sort preset not found')
-            choices=[x.window_text().strip().lower() for x in option.parent().children(control_type='ListItem')]
-            index=choices.index('sort to '+case['sort'])
-            send_keys('{HOME}'+'{DOWN}'*index+'{ENTER}')
-            time.sleep(1)
-            if window().class_name()=='Progman': focus_app()
-            time.sleep(1)
-            controls=[x for x in window().descendants() if x.is_visible()
-                      and x.element_info.control_type in ('RadioButton','CheckBox','Button','Text')
-                      and re.search('freq|value|order',x.window_text(),re.I)]
-            order_info=','.join(x.element_info.control_type[0]+x.window_text() for x in controls)[:85]
-            value=next((x for x in controls if 'value' in x.window_text().lower()),None)
-            if value:
-                value.click_input()
-                time.sleep(1)
-            else:
-                report(order_info)
-        if case['exact']:
-            stage='case'
-            check=next(x for x in window().descendants(control_type='CheckBox') if x.is_visible() and x.window_text().replace('&','').strip()=='Case')
-            if not check.get_toggle_state(): check.click_input()
-        if window().class_name()=='QMessageBox':
-            send_keys('{ENTER}')
-            time.sleep(1)
-        query(case['q'],f'q{i}.txt')
-    if len(files)==26:
-        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
-            print('order='+(order_info or 'no order controls'),file=f)
-    report('Exported all queries')
+    w=window()
+    titles=[]
+    for x in w.descendants():
+        if x.is_visible() and x.rectangle().top>480 and x.element_info.control_type in ('Button','CheckBox','RadioButton','Text','ComboBox'):
+            titles.append(str(x.rectangle().left)+x.element_info.control_type[0]+x.window_text()[:12])
+    report(' '.join(titles))
+    boxes=[x for x in w.descendants(control_type='ComboBox') if x.is_visible() and x.rectangle().top>500]
+    box=min(boxes,key=lambda x:(x.rectangle().left,x.rectangle().top))
+    box.click_input()
+    time.sleep(1)
+    lists=[]
+    for x in window().descendants(control_type='List'):
+        opts=x.children(control_type='ListItem')
+        if opts:
+            lists.append(str(x.rectangle().left)+' '+','.join(o.window_text()[:19] for o in opts[:7]))
+    def out(key,val):
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f: print(key+'='+val,file=f)
+    val=' / '.join(lists)
+    out('order',val[:200])
+    out('controlledStats',val[200:405])
+    out('sampleStats',' '.join(titles)[202:404])
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
