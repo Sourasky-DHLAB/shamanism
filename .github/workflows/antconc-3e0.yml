@@ -7,12 +7,19 @@ permissions:
   contents: read
 jobs:
   probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [controlled, sample]
     runs-on: windows-2022
     timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
     outputs:
-      result: ${{ steps.gui.outputs.result }}
-      summary: ${{ steps.gui.outputs.more }}
-      details: ${{ steps.gui.outputs.sort }}
+      controlled: ${{ steps.compare.outputs.controlled || steps.gui.outputs.controlled }}
+      sample: ${{ steps.compare.outputs.sample || steps.gui.outputs.sample }}
+      controlledStats: ${{ steps.compare.outputs.controlledStats }}
+      sampleStats: ${{ steps.compare.outputs.sampleStats }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,10 +31,15 @@ jobs:
             /docs/assets/archive-loader.js
             /docs/assets/media-url.js
             /docs/data/*.json
-      - name: Stratify the snapshot and compare production code with Python
+      - name: Recreate the frozen sample
+        if: matrix.kind == 'sample'
+        run: node validation/antconc/sample.cjs
+      - name: Generate queries and check JS against Python
         shell: bash
         run: |
-          python validation/antconc/fixture.py
+          python validation/antconc/kwic.py prepare ${{ matrix.kind }}
+          node validation/antconc/lines.cjs
+          python validation/antconc/kwic.py local ${{ matrix.kind }}
       - name: Download official Windows portable release
         shell: pwsh
         run: |
@@ -45,20 +57,44 @@ jobs:
         id: gui
         env:
           PYTHONUTF8: "1"
-        run: python validation/antconc/desktop.py
-  diagnostic:
+        run: python validation/antconc/desktop.py ${{ matrix.kind }}
+      - name: Check exported concordances
+        id: compare
+        if: always()
+        run: python validation/antconc/kwic.py desktop ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kwic-${{ matrix.kind }}
+          path: |
+            evidence/kwic-summary.json
+            evidence/sample.json
+            portable-sha256.txt
+  controlled:
     needs: probe
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    name: "Result - ${{ needs.probe.outputs.result }} ${{ needs.probe.outputs.summary }}"
+    name: "controlled - ${{ needs.probe.outputs.controlled }}"
     steps:
-      - run: echo "See the Windows job for details."
-  differences:
+      - run: echo "See aggregate KWIC results"
+  sample:
     needs: probe
-    if: always() && needs.probe.outputs.details != ''
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    name: "Sort - ${{ needs.probe.outputs.details }}"
+    name: "sample - ${{ needs.probe.outputs.sample }}"
     steps:
-      - run: echo "Aggregate comparison in mi-summary.json"
+      - run: echo "See aggregate KWIC results"
+  controlledStats:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    name: "controlledStats - ${{ needs.probe.outputs.controlledStats }}"
+    steps:
+      - run: echo "See aggregate KWIC results"
+  sampleStats:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    name: "sampleStats - ${{ needs.probe.outputs.sampleStats }}"
+    steps:
+      - run: echo "See aggregate KWIC results"

@@ -4,14 +4,14 @@ from pywinauto.keyboard import send_keys
 import win32clipboard, win32gui, win32con
 root = pathlib.Path.cwd()
 files = sorted((root/'evidence/corpus').glob('*.txt'))
-assert len(files)==20
+assert len(files) in (20,500)
 ui = Desktop(backend='uia')
 stage = 'launch'
 def report(msg):
     msg = re.sub(r'[^a-zA-Z0-9 .,:_/-]', ' ', str(msg))[:205]
     print(msg,flush=True)
     with open(os.environ['GITHUB_OUTPUT'],'a') as out:
-        print('result='+msg,file=out)
+        print(__import__('sys').argv[1]+'='+msg,file=out)
 def paste(text):
     win32clipboard.OpenClipboard()
     try:
@@ -127,6 +127,12 @@ try:
             time.sleep(1)
         return text
 
+    import win32api
+    r=window().rectangle()
+    screen=win32api.GetSystemMetrics(0)
+    if r.right>screen:
+        win32gui.SetWindowPos(win32gui.GetForegroundWindow(),0,screen-r.width()-8,r.top,0,0,win32con.SWP_NOSIZE)
+        time.sleep(1)
     send_keys('^1')
     time.sleep(1)
     def expand_page():
@@ -171,16 +177,30 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    text=query('node','probe.txt')
-    assert files[0].read_text().startswith('alpha bravo')
-    report(ascii(text[:180]).replace('\\t','/'))
-    def emit(key,value):
-        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f: print(key+'='+value,file=f)
-    emit('more',repr(text[180:365]))
-    boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible() and x.rectangle().top>500]
-    boxes[-3].click_input()
-    time.sleep(1)
-    emit('sort',','.join(x.window_text() for x in window().descendants(control_type='ListItem') if x.is_visible() and re.search('left|right|[1-3][LR]|[LR][1-3]|hit|file|word',x.window_text(),re.I))[:170])
+    plan=json.loads((root/'evidence/plan.json').read_text(encoding='utf8'))
+    width=None
+    for i,case in enumerate(plan):
+        if width!=case['w']:
+            width=case['w']
+            stage='width '+str(width)
+            spin=next(x for x in window().descendants(control_type='Spinner') if x.is_visible())
+            spin.click_input(coords=(12,10))
+            send_keys('^a'+str(width)+'{TAB}')
+            time.sleep(.6)
+        if case['sort']!='archive':
+            stage='sort '+case['sort']
+            boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible()]
+            box=min(boxes,key=lambda x:(x.rectangle().left,x.rectangle().top))
+            box.click_input()
+            time.sleep(.6)
+            send_keys('{HOME}'+('{DOWN}' if case['sort']=='left' else '')+'{ENTER}')
+            time.sleep(1)
+        if case['exact']:
+            stage='case'
+            check=next(x for x in window().descendants(control_type='CheckBox') if x.is_visible() and x.window_text().replace('&','').strip()=='Case')
+            if not check.get_toggle_state(): check.click_input()
+        query(case['q'],f'q{i}.txt')
+    report('Exported all queries')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
