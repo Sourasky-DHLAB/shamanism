@@ -4,7 +4,7 @@ from pywinauto.keyboard import send_keys
 import win32clipboard, win32gui, win32con
 root = pathlib.Path.cwd()
 files = sorted((root/'evidence/corpus').glob('*.txt'))
-assert len(files)==500
+assert len(files)==20
 ui = Desktop(backend='uia')
 stage = 'launch'
 def report(msg):
@@ -116,13 +116,8 @@ try:
         stage = 'save '+name
         dest = root/'evidence'/name
         send_keys('^s')
-        for _ in range(20):
-            time.sleep(1)
-            if win32gui.GetClassName(win32gui.GetForegroundWindow()) == '#32770':
-                break
-        else:
-            stage += ' '+window().class_name()+' '+window().window_text()[:26]
-            raise RuntimeError('save dialog')
+        time.sleep(2)
+        if window().class_name() != '#32770': raise RuntimeError('save dialog')
         paste(str(dest))
         time.sleep(3)
         text = dest.read_text(encoding='utf-8-sig')
@@ -132,14 +127,6 @@ try:
             time.sleep(1)
         return text
 
-    # Keep the rightmost controls on screen on hosted desktops.
-    handle = win32gui.GetForegroundWindow()
-    import win32api
-    screen = win32api.GetSystemMetrics(0)
-    r = window().rectangle()
-    if r.right > screen:
-        win32gui.SetWindowPos(handle,0,screen-r.width()-8,r.top,0,0,win32con.SWP_NOSIZE)
-        time.sleep(1)
     send_keys('^1')
     time.sleep(1)
     def expand_page():
@@ -184,82 +171,16 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    def configure(values):
-        global stage
-        stage = 'settings'
-        spins = sorted([x for x in window().descendants(control_type='Spinner') if x.is_visible()],
-                       key=lambda x:x.rectangle().left)
-        assert len(spins)==4
-        actual=[]
-        for box,value in zip(spins,values):
-            if value is None: continue
-            box.click_input(coords=(12,10))
-            send_keys('^a'+str(value)+'{TAB}')
-            time.sleep(.25)
-            box.click_input(coords=(12,10))
-            send_keys('^a^c')
-            time.sleep(.25)
-            win32clipboard.OpenClipboard()
-            try:
-                s=win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)
-                actual.append(s if re.fullmatch(r'[-+0-9LR ]{1,8}',s) else '?')
-            finally:
-                win32clipboard.CloseClipboard()
-        return ','.join(actual)
-    def switch(tool):
-        global stage
-        stage = 'tab '+tool
-        w=window()
-        tabs = [x for x in w.descendants(control_type='TabItem') if x.is_visible()]
-        stage += ' '+','.join(x.window_text()[:12] for x in tabs[:12])
-        def norm(x):
-            return re.sub('[^a-z]', '', x.lower())
-        tab = next(x for x in tabs if norm(x.window_text()).startswith(tool))
-        tab.click_input()
-        time.sleep(2)
-        expand_page()
-    def output(name,v):
-        with open(os.environ['GITHUB_OUTPUT'],'a') as f: print(name+'='+v,file=f)
-    switch('collocate')
-    stage = 'collocate thresholds'
-    send_keys('^t')
-    time.sleep(2)
-    dlg=window()
-    for x in dlg.descendants():
-        if x.is_visible() and x.window_text().lower() in ('collocate','collocate settings','collocate tool'):
-            x.click_input()
-            time.sleep(1)
-            break
-    combos=sorted([x for x in dlg.descendants(control_type='ComboBox') if x.is_visible()],
-                  key=lambda x:x.rectangle().top)
-    stage += ' '+str(len(combos))
-    if len(combos)!=5: raise RuntimeError('unexpected settings')
-    stage = 'MI selection'
-    combos[3].click_input()
+    text=query('node','probe.txt')
+    assert files[0].read_text().startswith('alpha bravo')
+    report(ascii(text[:180]).replace('\\t','/'))
+    def emit(key,value):
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f: print(key+'='+value,file=f)
+    emit('more',repr(text[180:365]))
+    boxes=[x for x in window().descendants(control_type='ComboBox') if x.is_visible() and x.rectangle().top>500]
+    boxes[-3].click_input()
     time.sleep(1)
-    options = [x for x in window().descendants(control_type='ListItem') if x.is_visible()]
-    names = [x.window_text() for x in options if re.search('mi|mutual|dice|ratio|score',x.window_text(),re.I)]
-    choice = next((x for x in options if re.search(r'\bMI\b|^Mutual Information',x.window_text(),re.I)),None)
-    stage += ' '+','.join(names)[:140]
-    if choice is None: raise RuntimeError('missing MI')
-    choice.click_input()
-    time.sleep(1)
-    report(stage)
-    for idx in [2,4]:
-        combos[idx].click_input()
-        time.sleep(.4)
-        send_keys('{HOME}{ENTER}')
-        time.sleep(.6)
-    next(x for x in dlg.descendants(control_type='Button')
-         if x.is_visible() and x.window_text().replace('&','')=='Apply').invoke()
-    time.sleep(2)
-    if window().handle == dlg.handle:
-        send_keys('{ESC}')
-        time.sleep(1)
-    output('layout',str(screen)+' '+configure([4,4,1,None]))
-    for i,term in enumerate(['mudang','beautiful','ritual','무당','the']):
-        query(term,f'c{i}.txt')
-    report('MI choices '+','.join(names))
+    emit('sort',','.join(x.window_text() for x in window().descendants(control_type='ListItem') if x.is_visible() and re.search('left|right|[1-3][LR]|[LR][1-3]|hit|file|word',x.window_text(),re.I))[:170])
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
