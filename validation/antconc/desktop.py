@@ -171,27 +171,53 @@ try:
             time.sleep(1)
             return ''
         return export(dest)
-    w=window()
-    titles=[]
-    for x in w.descendants():
-        if x.is_visible() and x.rectangle().top>480 and x.element_info.control_type in ('Button','CheckBox','RadioButton','Text','ComboBox'):
-            titles.append(str(x.rectangle().left)+x.element_info.control_type[0]+x.window_text()[:12])
-    report(' '.join(titles))
-    boxes=[x for x in w.descendants(control_type='ComboBox') if x.is_visible() and x.rectangle().top>500]
-    box=min(boxes,key=lambda x:(x.rectangle().left,x.rectangle().top))
-    box.click_input()
-    time.sleep(1)
-    lists=[]
-    for x in window().descendants(control_type='List'):
-        opts=x.children(control_type='ListItem')
-        if opts:
-            lists.append(str(x.rectangle().left)+' '+','.join(o.window_text()[:19] for o in opts[:7]))
-    def out(key,val):
-        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f: print(key+'='+val,file=f)
-    val=' / '.join(lists)
-    out('order',val[:200])
-    out('controlledStats',val[200:405])
-    out('sampleStats',' '.join(titles)[202:404])
+    plan=json.loads((root/'evidence/plan.json').read_text(encoding='utf8'))
+    width=None
+    order_info=''
+    for i,case in enumerate(plan):
+        if width!=case['w']:
+            width=case['w']
+            stage='width '+str(width)+' '+window().class_name()
+            spin=next(x for x in window().descendants(control_type='Spinner') if x.is_visible())
+            spin.element_info.element.SetFocus()
+            time.sleep(.5)
+            send_keys('^a'+str(width)+'{TAB}')
+            time.sleep(2)
+            if not any(x.is_visible() and x.is_enabled() for x in window().descendants(control_type='Edit')):
+                stage += ' '+window().class_name()+' '+window().window_text()[:25]
+                send_keys('{ESC}')
+                time.sleep(1)
+                focus_app()
+        if window().class_name()=='QMessageBox':
+            send_keys('{ENTER}')
+            time.sleep(1)
+        if case['sort']!='archive':
+            stage='sort '+case['sort']
+            label=next(x for x in window().descendants(control_type='Text')
+                       if x.is_visible() and 'Sort Options' in x.window_text())
+            boxes=sorted([x for x in window().descendants(control_type='ComboBox')
+                          if x.is_visible() and abs(x.rectangle().top-label.rectangle().top)<8],
+                         key=lambda x:x.rectangle().left)
+            stage+=' '+str(len(boxes))
+            assert len(boxes)==5
+            for combo,steps in [(boxes[0],int(case['sort']=='left')),(boxes[-1],0)]:
+                combo.element_info.element.SetFocus()
+                time.sleep(.5)
+                send_keys('{HOME}'+'{DOWN}'*steps)
+                time.sleep(1)
+            order_info='Named sort preset and Order by value'
+        if case['exact']:
+            stage='case'
+            check=next(x for x in window().descendants(control_type='CheckBox') if x.is_visible() and x.window_text().replace('&','').strip()=='Case')
+            if not check.get_toggle_state(): check.click_input()
+        if window().class_name()=='QMessageBox':
+            send_keys('{ENTER}')
+            time.sleep(1)
+        query(case['q'],f'q{i}.txt')
+    if len(files)==26:
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+            print('order='+(order_info or 'no order controls'),file=f)
+    report('Exported all queries')
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''

@@ -10,17 +10,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [controlled]
+        kind: [controlled, sample]
     runs-on: windows-2022
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
     outputs:
-      controlled: ${{ steps.gui.outputs.controlled || steps.gui.outputs.controlled }}
-      sample: ${{ steps.gui.outputs.sample || steps.gui.outputs.sample }}
-      controlledStats: ${{ steps.gui.outputs.controlledStats }}
+      controlled: ${{ steps.compare.outputs.controlled || steps.gui.outputs.controlled }}
+      sample: ${{ steps.compare.outputs.sample || steps.gui.outputs.sample }}
+      controlledStats: ${{ steps.compare.outputs.controlledStats }}
       order: ${{ steps.gui.outputs.order }}
-      sampleStats: ${{ steps.gui.outputs.sampleStats }}
+      sampleStats: ${{ steps.compare.outputs.sampleStats }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +59,18 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python validation/antconc/desktop.py ${{ matrix.kind }}
+      - name: Check exported concordances
+        id: compare
+        if: always()
+        run: python validation/antconc/kwic.py desktop ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kwic-${{ matrix.kind }}
+          path: |
+            evidence/kwic-summary.json
+            evidence/sample.json
+            portable-sha256.txt
   controlled:
     needs: probe
     if: always()
