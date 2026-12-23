@@ -191,18 +191,13 @@ try:
         export(f'g{n}.txt')
     send_keys('^5')
     time.sleep(2)
-    expand_page()
-    start_gram(2)
-    send_keys('^6')
-    time.sleep(2)
-    expand_page()
-    query('mudang','c0.txt')
-    summary = []
-    for name in ['g2','c0']:
-        lines = (root/'evidence'/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines()
-        header = next(line for line in lines if 'freq' in line.lower() and 'range' in line.lower())
-        summary.append(str(len(lines))+' '+header.replace(chr(9),',')[:85])
-    report(' / '.join(summary))
+    w=window()
+    def coords(x):
+        r=x.rectangle()
+        return str(r.left)+':'+str(r.top)
+    texts = [x.window_text()[:14]+coords(x) for x in w.descendants(control_type='Text') if x.is_visible() and re.search(r'gram|size|slot|freq|range|span',x.window_text(),re.I)]
+    inputs = [k[0]+coords(x) for k in ['Spinner','Edit','ComboBox'] for x in w.descendants(control_type=k) if x.is_visible()]
+    report(' '.join(texts)+' '+' '.join(inputs))
 except Exception as err:
     frame = traceback.extract_tb(err.__traceback__)[-1]
     details = ''
