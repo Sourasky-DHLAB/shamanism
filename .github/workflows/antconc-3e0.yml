@@ -57,7 +57,9 @@ jobs:
               return ui.window(handle=win32gui.GetForegroundWindow()).wrapper_object()
           def info():
               w = window()
-              return w.window_text()+' '+ ' '.join(x.window_text()[:40] for x in w.descendants() if x.element_info.control_type in ['Text','Button','Edit'] and x.window_text())[:160]
+              buttons = [x.window_text()[:40] for x in w.descendants() if x.element_info.control_type in ['Button','CheckBox','RadioButton']]
+              labels = [x.window_text()[:25] for x in w.descendants() if x.element_info.control_type == 'Text' and x.window_text()]
+              return w.window_text()+' '+w.class_name()+' '+','.join(buttons)+' '+','.join(labels)[:65]
           try:
               exe = pathlib.Path(os.environ['ANTCONC'])
               proc = subprocess.Popen([str(exe)],cwd=exe.parent)
@@ -70,6 +72,21 @@ jobs:
               wins[0].set_focus()
               stage = 'window'
               print(info())
+              if 'license' in window().window_text().lower():
+                  stage = 'license'
+                  dialog = window()
+                  if 'antconc' not in ' '.join(x.window_text() for x in dialog.descendants()).lower():
+                      raise RuntimeError('unknown license')
+                  def label(x):
+                      return x.window_text().replace('&','').lower().strip()
+                  for x in dialog.descendants(control_type='CheckBox'):
+                      if label(x).startswith(('i agree','i accept','i have read')) and not x.get_toggle_state():
+                          x.click_input()
+                  accept = [x for x in dialog.descendants(control_type='Button') if label(x) in ('i agree','i accept','agree','accept','accept license','accept agreement','agree and continue')]
+                  if len(accept)!=1: raise RuntimeError('inspect license buttons')
+                  accept[0].click_input()
+                  time.sleep(5)
+                  print(info())
               if 'antconc' not in window().window_text().lower(): raise RuntimeError('unexpected window')
               stage = 'open'
               send_keys('^n')
