@@ -31,6 +31,7 @@
       previewTokens: document.querySelector('#preview-tokens'),
       caseSensitive: document.querySelector('#case-sensitive'),
       ngramSize: document.querySelector('#ngram-size'),
+      boundary: document.querySelector('#collocation-boundary'),
       windowSize: document.querySelector('#window-size'),
       contextSize: document.querySelector('#context-size'),
       kwicTerm: document.querySelector('#kwic-term'),
@@ -179,7 +180,7 @@
       syncProfile();
       runAnalysis();
     });
-    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.builtin, els.custom, els.caseSensitive, els.ngramSize, els.windowSize, els.contextSize]
+    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.builtin, els.custom, els.caseSensitive, els.ngramSize, els.windowSize, els.boundary, els.contextSize]
       .forEach(el => el.addEventListener('change', runAnalysis));
     els.runBtn.addEventListener('click', runAnalysis);
     els.clearBtn.addEventListener('click', () => {
@@ -201,6 +202,7 @@
       syncProfile();
       els.ngramSize.value = 2;
       els.windowSize.value = 4;
+      els.boundary.value = 'available';
       els.contextSize.value = 6;
       els.kwicTerm.value = '';
       kw.sortEl.value = 'archive';
@@ -355,18 +357,21 @@
 
   function renderCollocations(streams, exclude) {
     const windowSize = clampInt(els.windowSize.value, 2, 10);
-    const { pairMap, freq, totalTokens } = AnalysisRecords.collocations(streams, windowSize, exclude);
+    const complete = els.boundary.value === 'complete';
+    document.querySelector('#boundary-help').textContent = (complete
+      ? 'Each side counts only if all ' + windowSize + ' token positions fit in the record. Swapping the search word and neighbor can change the count.'
+      : 'Count each pair once, using up to ' + windowSize + ' tokens on either side within the record. Word order does not matter.')
+      + ' Pairs of identical words are hidden. The table shows up to 50 pairs ranked by count.';
+    document.querySelector('#mi-help').hidden = !complete;
+    const stats = AnalysisRecords.collocations(streams, windowSize, exclude, els.boundary.value);
 
-    const rowsData = [...pairMap.entries()].map(([key, count]) => {
+    const rowsData = [...stats.pairMap.entries()].map(([key, count]) => {
       const [a, b] = key.split('|||');
-      const fa = freq.get(a) || 1;
-      const fb = freq.get(b) || 1;
-      const pmi = Math.log2((count * Math.max(totalTokens, 1)) / (fa * fb));
-      return { a, b, count, pmi };
+      return { a, b, count, pmi: AnalysisRecords.pmi(stats, a, b, count) };
     }).sort((x, y) => y.count - x.count || y.pmi - x.pmi).slice(0, 50);
 
-    const rows = rowsData.map(row => `<tr><td>${escapeHtml(row.a)}</td><td>${escapeHtml(row.b)}</td><td>${formatNumber(row.count)}</td><td>${row.pmi.toFixed(2)}</td></tr>`).join('');
-    els.collocationOutput.innerHTML = rows ? tableWrap('Word 1', 'Word 2', rows, ['Count', 'PMI']) : emptyState('No collocations found for the current subset.');
+    const rows = rowsData.map(row => `<tr><td>${escapeHtml(row.a)}</td><td>${escapeHtml(row.b)}</td><td>${formatNumber(row.count)}</td><td>${row.pmi.toFixed(2)}</td>${complete ? '<td>' + AnalysisRecords.antconcMI(stats, row.a, row.b, row.count).toFixed(3) + '</td>' : ''}</tr>`).join('');
+    els.collocationOutput.innerHTML = rows ? tableWrap(complete ? 'Search word' : 'Word 1', complete ? 'Neighbor' : 'Word 2', rows, complete ? ['Count', 'PMI', 'AntConc MI'] : ['Count', 'PMI']) : emptyState('No collocations found for the current subset.');
   }
 
   function renderNgrams(streams, exclude) {
@@ -477,7 +482,7 @@
   // Only these controls are portable. Never look up arbitrary selectors from a file.
   const engine = 'shamanism-analysis-3D.1';
   const checks = ['commentsOnly','caseSensitive','builtin','custom'];
-  const choices = ['collection','type','tokenizer','size'];
+  const choices = ['collection','type','tokenizer','size','boundary'];
   const limits = { ngramSize:[2,5], windowSize:[2,10], contextSize:[3,20], minCount:[1], minRange:[1] };
   const values = inputs => Object.fromEntries(inputs.map(input => [input.value, input.checked]));
   const inRange = (input, min, max = Number.MAX_SAFE_INTEGER) => clampInt(input.value, min, max);
@@ -505,11 +510,12 @@
     const text = v => typeof v === 'string' && !/[\r\n]/.test(v);
     const integer = (v, min = 1, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= min && v <= max;
     const validChoice = (input, value) => [...input.options].some(option => option.value === value);
-    requireValue(file?.format === 'shamanism-settings' && file.version === 1 && file.engine === engine,
-      'Choose a compatible archive analysis settings file (version 1).');
+    requireValue(file?.format === 'shamanism-settings' && [1,2].includes(file.version) && file.engine === engine,
+      'Choose a compatible archive analysis settings file (version 1 or 2).');
     const s = file.settings;
     const c = s?.controls, w = s?.frequency, k = s?.kwic;
     requireValue(c && w && k && file.corpus && typeof file.savedAt === 'string' && Number.isFinite(Date.parse(file.savedAt)));
+    if (file.version === 1 && !Object.hasOwn(c,'boundary')) c.boundary = 'available';
     const digest = /^[a-f0-9]{64}$/;
     requireValue(digest.test(file.corpus.sha256) && digest.test(file.archive?.sha256));
     for (const key of ['posts','records','total','removed','retained','types','retainedTypes','hits','matchingRecords']) {
@@ -587,7 +593,7 @@
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     state.archiveHash ??= fingerprint(state.posts);
     [archive.sha256,corpus.sha256] = await Promise.all([state.archiveHash,fingerprint([selected,records])]);
-    return {format:'shamanism-settings',version:1,engine,savedAt,timeZone,archive,corpus,settings};
+    return {format:'shamanism-settings',version:settings.controls.boundary === 'complete' ? 2 : 1,engine,savedAt,timeZone,archive,corpus,settings};
   }
 
   function bindSettings() {

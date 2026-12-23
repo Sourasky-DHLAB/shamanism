@@ -118,3 +118,21 @@ test('AntConc Default remains opt-in, reloads, and leaves stopword choices indep
   next.get('#clear-btn').click();
   assert.equal(next.get('#tokenizer').value,'legacy');
 });
+
+test('complete boundaries round-trip and earlier settings restore available context', async () => {
+  const {get,save,load}=await session();
+  const boundary=get('#collocation-boundary');
+  assert.equal(boundary.value,'available');
+  const old=await save();
+  delete old.settings.controls.boundary;
+  boundary.value='complete';
+  boundary.change();
+  const full=await save();
+  assert.equal(full.version,2);
+  assert.match(await load(old),/counts match/);
+  assert.equal(boundary.value,'available');
+  assert.match(await load(full),/counts match/);
+  assert.equal(boundary.value,'complete');
+  get('#clear-btn').click();
+  assert.equal(boundary.value,'available');
+});

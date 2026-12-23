@@ -136,21 +136,41 @@
     }
     return counts;
   }
-  function collocations(streams, windowSize, exclude = () => false) {
+  function collocations(streams, windowSize, exclude = () => false, boundary = 'available') {
+    if (!['available','complete'].includes(boundary)) throw new RangeError('Unknown collocation boundary');
+    const complete = boundary === 'complete';
     const pairMap = new Map(), freq = new Map();
+    const contextTotals = new Map();
     let totalTokens = 0;
+    function add(a, b) {
+      // Self matches contribute context positions, but are never displayed as pairs.
+      if (complete) contextTotals.set(a, (contextTotals.get(a) || 0) + 1);
+      if (a === b) return;
+      const key = a + '|||' + b;
+      pairMap.set(key, (pairMap.get(key) || 0) + 1);
+    }
     for (const tokens of streams) {
       const eligible = tokens.filter(token => !exclude(token));
       totalTokens += eligible.length;
       eligible.forEach(token => freq.set(token, (freq.get(token) || 0) + 1));
       for (let i = 0; i < tokens.length; i++) for (let j = i + 1; j < Math.min(tokens.length, i + windowSize + 1); j++) {
         const a = tokens[i], b = tokens[j];
-        if (!a || !b || a === b || exclude(a) || exclude(b)) continue;
-        const key = a < b ? `${a}|||${b}` : `${b}|||${a}`;
-        pairMap.set(key, (pairMap.get(key) || 0) + 1);
+        if (!a || !b || exclude(a) || exclude(b)) continue;
+        if (complete) {
+          // Each endpoint is a potential node. Exclusions do not close gaps.
+          if (i + windowSize < tokens.length) add(a, b);
+          if (j >= windowSize) add(b, a);
+        } else if (a < b) add(a, b);
+        else add(b, a);
       }
     }
-    return { pairMap, freq, totalTokens };
+    return { pairMap, freq, totalTokens, contextTotals };
+  }
+  function pmi(stats, a, b, count) {
+    return Math.log2(count * stats.totalTokens / (stats.freq.get(a) * stats.freq.get(b)));
+  }
+  function antconcMI(stats, node, neighbor, count) {
+    return Math.log2(count * stats.totalTokens / (stats.contextTotals.get(node) * stats.freq.get(neighbor)));
   }
   function kwic(docs, term, contextSize, caseSensitive, limit = Infinity, profile = 'legacy') {
     const needle = tokenize(term, !caseSensitive, profile);
@@ -271,5 +291,5 @@
     }
     return keys;
   }
-  return { options, tokenize, searchKey, stopwordKey, buildDocuments, ngrams, collocations, kwic, kwicView, kwicCsv, frequencies, wordStats, selectWords, wordCsv, parseStopwords };
+  return { options, tokenize, searchKey, stopwordKey, buildDocuments, ngrams, collocations, pmi, antconcMI, kwic, kwicView, kwicCsv, frequencies, wordStats, selectWords, wordCsv, parseStopwords };
 });

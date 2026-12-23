@@ -509,6 +509,20 @@
         </section>
 
         <section id="collocation" class="panel" aria-label="Collocation">
+          <label class="field" for="collocation-boundary">
+            <span>Collocation boundaries</span>
+            <select id="collocation-boundary" aria-describedby="boundary-help">
+              <option value="available" selected>Available context</option>
+              <option value="complete">Complete context (AntConc 4.4.3)</option>
+            </select>
+          </label>
+          <p id="boundary-help" class="muted"></p>
+          <details class="muted" style="margin-bottom:1rem">
+            <summary>How the scores are calculated</summary>
+            <p>PMI is log₂ of the pair count multiplied by the total token count and divided by the product of the two word frequencies.</p>
+            <p id="mi-help" hidden>AntConc MI replaces the search word’s frequency with the number of neighbor positions in its complete windows, including matches to itself. To reproduce the comparison, select AntConc Default (4.4.3), a window of 4, case-insensitive matching and no stopword lists.</p>
+            <p>Excluded words retain their positions in the window but do not contribute to frequencies or scores.</p>
+          </details>
           <div id="collocation-output"></div>
         </section>
 
@@ -548,10 +562,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=antconc443v1" defer></script>
+  <script src="assets/analysis-records.js?v=boundaries3e5" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=antconc443v1" defer></script>
+  <script src="assets/analysis.js?v=boundaries3e5" defer></script>
 </body>
 </html>
 

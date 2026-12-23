@@ -221,3 +221,24 @@ test('AntConc Default (4.4.3) separates combining marks and preserves distinct s
   const [hit] = A.kwic([{text:'🙏🏽 Café!'}],'café',6,false,Infinity,profile);
   assert.deepEqual([hit.start,hit.end,hit.hit],[5,9,'Café']);
 });
+
+test('complete contexts require a full window independently at each endpoint', () => {
+  const rows = [['a','x','b','c'],['a','b']];
+  const skip = w=>w==='x';
+  const original = A.collocations(rows,2,skip);
+  assert.deepEqual(original,A.collocations(rows,2,skip,'available'));
+  assert.equal(original.pairMap.get('a|||b'),2);
+  const full = A.collocations(rows,2,skip,'complete');
+  assert.deepEqual(Object.fromEntries(full.pairMap),{'a|||b':1,'b|||a':1,'c|||b':1});
+  assert.throws(()=>A.collocations(rows,2,skip,'invalid'));
+});
+
+test('self matches contribute to the MI denominator without creating a displayed pair', () => {
+  const stats=A.collocations([['a','a','b','c']],2,undefined,'complete');
+  assert.equal(stats.pairMap.has('a|||a'),false);
+  assert.equal(stats.contextTotals.get('a'),4);
+  const count=stats.pairMap.get('a|||b');
+  assert.equal(count,2);
+  assert.equal(A.pmi(stats,'a','b',count),2);
+  assert.equal(A.antconcMI(stats,'a','b',count),1);
+});
