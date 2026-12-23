@@ -205,3 +205,19 @@ test('KWIC CSV preserves multilingual context, quotes, line breaks and guards sp
   assert(csv.includes('"Reply","c1"'));
   assert(csv.includes('"\'=1, ""무당""\n","\'@Name.abc"," here"'));
 });
+
+test('AntConc Default (4.4.3) separates combining marks and preserves distinct spellings', () => {
+  const profile = 'antconc443';
+  const jamo = '무당'.normalize('NFD');
+  const text = "Café Cafe\u0301 naïve nai\u0308ve שָׁלוֹם 무당 " + jamo + " #K-pop don't 2026";
+  assert.deepEqual(A.tokenize(text,true,profile),['café','cafe','naïve','nai','ve','ש','לו','ם','무당',jamo,'k','pop','don','t']);
+  assert.deepEqual(A.tokenize('MuDang 무당 '+jamo,false,profile),['MuDang','무당',jamo]);
+  assert.equal(A.searchKey(jamo,profile,false),jamo);
+  assert.equal(A.kwic([{text}],'무당',6,false,Infinity,profile).length,1);
+  assert.equal(A.kwic([{text}],'무당',6,false,Infinity,'unicode').length,2);
+  const skipped = [];
+  assert.deepEqual([...A.parseStopwords('무당\n'+jamo+'\nCafe\u0301',profile,skipped)],['무당',jamo]);
+  assert.deepEqual(skipped,['Cafe\u0301']);
+  const [hit] = A.kwic([{text:'🙏🏽 Café!'}],'café',6,false,Infinity,profile);
+  assert.deepEqual([hit.start,hit.end,hit.hit],[5,9,'Café']);
+});

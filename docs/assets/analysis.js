@@ -76,6 +76,7 @@
 
   const descriptions = {
     legacy: 'Reproduces earlier counts. Case-insensitive matching decomposes accents and Korean syllables.',
+    antconc443: 'Counts consecutive Unicode letters. Combining marks split words. Composed and decomposed Korean spellings stay separate. For an unfiltered comparison, turn off both stopword lists.',
     unicode: 'Unicode letters and combining marks. Keeps accents and Korean syllables. Splits at digits and punctuation.',
     linguistic: 'Keeps internal apostrophes and hyphens. Curly apostrophes and typographic hyphens count with their plain forms.',
     social: 'Extended linguistic rules plus numbers, hashtags, account mentions and emojis. Tags and mentions include their prefixes.',
