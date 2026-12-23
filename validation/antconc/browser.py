@@ -31,11 +31,15 @@ with sync_playwright() as p:
  del old['settings']['controls']['boundary']
  control.select_option('complete')
  assert 'Neighbor' in page.inner_text('#collocation-output')
+ assert 'AntConc MI' in page.inner_text('#collocation-output')
+ assert page.locator('#collocation-output tbody tr:first-child td').count()==5
+ assert 'NaN' not in page.inner_text('#collocation-output')
  full=save()
  assert full['version']==2
  assert full['corpus']['posts']==2186
  load(old)
  assert control.input_value()=='available'
+ assert 'AntConc MI' not in page.inner_text('#collocation-output')
  load(full)
  assert control.input_value()=='complete'
  full['settings']['controls']['boundary']='wrong'

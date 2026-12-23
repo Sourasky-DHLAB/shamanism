@@ -517,6 +517,12 @@
             </select>
           </label>
           <p id="boundary-help" class="muted"></p>
+          <details class="muted" style="margin-bottom:1rem">
+            <summary>How the scores are calculated</summary>
+            <p>PMI is log₂ of the pair count multiplied by the total token count and divided by the product of the two word frequencies.</p>
+            <p id="mi-help" hidden>AntConc MI replaces the search word’s frequency with the number of neighbor positions in its complete windows, including matches to itself. To reproduce the comparison, select AntConc Default (4.4.3), a window of 4, case-insensitive matching and no stopword lists.</p>
+            <p>Excluded words retain their positions in the window but do not contribute to frequencies or scores.</p>
+          </details>
           <div id="collocation-output"></div>
         </section>
 

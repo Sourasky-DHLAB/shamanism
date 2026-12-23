@@ -361,19 +361,17 @@
     document.querySelector('#boundary-help').textContent = (complete
       ? 'Each side counts only if all ' + windowSize + ' token positions fit in the record. Swapping the search word and neighbor can change the count.'
       : 'Count each pair once, using up to ' + windowSize + ' tokens on either side within the record. Word order does not matter.')
-      + ' Repeated instances of the same word are excluded as pairs.';
-    const { pairMap, freq, totalTokens } = AnalysisRecords.collocations(streams, windowSize, exclude, els.boundary.value);
+      + ' Pairs of identical words are hidden. The table shows up to 50 pairs ranked by count.';
+    document.querySelector('#mi-help').hidden = !complete;
+    const stats = AnalysisRecords.collocations(streams, windowSize, exclude, els.boundary.value);
 
-    const rowsData = [...pairMap.entries()].map(([key, count]) => {
+    const rowsData = [...stats.pairMap.entries()].map(([key, count]) => {
       const [a, b] = key.split('|||');
-      const fa = freq.get(a) || 1;
-      const fb = freq.get(b) || 1;
-      const pmi = Math.log2((count * Math.max(totalTokens, 1)) / (fa * fb));
-      return { a, b, count, pmi };
+      return { a, b, count, pmi: AnalysisRecords.pmi(stats, a, b, count) };
     }).sort((x, y) => y.count - x.count || y.pmi - x.pmi).slice(0, 50);
 
-    const rows = rowsData.map(row => `<tr><td>${escapeHtml(row.a)}</td><td>${escapeHtml(row.b)}</td><td>${formatNumber(row.count)}</td><td>${row.pmi.toFixed(2)}</td></tr>`).join('');
-    els.collocationOutput.innerHTML = rows ? tableWrap(complete ? 'Search word' : 'Word 1', complete ? 'Neighbor' : 'Word 2', rows, ['Count', 'PMI']) : emptyState('No collocations found for the current subset.');
+    const rows = rowsData.map(row => `<tr><td>${escapeHtml(row.a)}</td><td>${escapeHtml(row.b)}</td><td>${formatNumber(row.count)}</td><td>${row.pmi.toFixed(2)}</td>${complete ? '<td>' + AnalysisRecords.antconcMI(stats, row.a, row.b, row.count).toFixed(3) + '</td>' : ''}</tr>`).join('');
+    els.collocationOutput.innerHTML = rows ? tableWrap(complete ? 'Search word' : 'Word 1', complete ? 'Neighbor' : 'Word 2', rows, complete ? ['Count', 'PMI', 'AntConc MI'] : ['Count', 'PMI']) : emptyState('No collocations found for the current subset.');
   }
 
   function renderNgrams(streams, exclude) {
