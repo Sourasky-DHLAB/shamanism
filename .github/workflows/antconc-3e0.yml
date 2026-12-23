@@ -25,6 +25,9 @@ jobs:
         run: python -m pip install pywinauto==0.6.9
       - name: Exercise Quick Corpus and KWIC
         id: gui
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
         shell: python
         run: |
           import os, time, subprocess, pathlib, re, traceback
@@ -71,7 +74,7 @@ jobs:
               time.sleep(4)
               wins[0].set_focus()
               stage = 'window'
-              print(info())
+              print(ascii(info()))
               if 'license' in window().window_text().lower():
                   stage = 'license'
                   dialog = window()
@@ -86,7 +89,7 @@ jobs:
                   if len(accept)!=1: raise RuntimeError('inspect license buttons')
                   accept[0].click_input()
                   time.sleep(5)
-                  print(info())
+                  print(ascii(info()))
               if 'antconc' not in window().window_text().lower(): raise RuntimeError('unexpected window')
               stage = 'open'
               send_keys('^n')
@@ -95,7 +98,7 @@ jobs:
               paste(' '.join('"'+str(f)+'"' for f in files))
               time.sleep(6)
               stage = 'search'
-              print(info())
+              print(ascii(info()))
               if 'antconc' not in window().window_text().lower(): raise RuntimeError('corpus dialog')
               send_keys('^1')
               time.sleep(1)
@@ -105,7 +108,7 @@ jobs:
               send_keys('^amudang{ENTER}')
               time.sleep(4)
               stage = 'export'
-              print(info())
+              print(ascii(info()))
               send_keys('^s')
               time.sleep(2)
               if window().class_name() != '#32770': raise RuntimeError('no save dialog')
@@ -113,7 +116,7 @@ jobs:
               time.sleep(3)
               stage = 'verify'
               content = dest.read_text(encoding='utf-8-sig')
-              print(content[:2500])
+              print(ascii(content[:2500]))
               rows = [s for s in content.splitlines() if 'mudang' in s.lower()]
               a,b = [sum(f.name in r for r in rows) for f in files]
               report(f'Exported rows {len(rows)} one {a} two {b}')
