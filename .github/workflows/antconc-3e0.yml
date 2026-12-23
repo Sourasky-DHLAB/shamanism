@@ -16,7 +16,7 @@ jobs:
         run: |
           $url = 'https://www.laurenceanthony.net/software/antconc/releases/AntConc443/win/AntConc-4.4.3-windows-x64-portable.zip'
           Invoke-WebRequest -Uri $url -OutFile portable.zip -TimeoutSec 90
-          Get-FileHash portable.zip
+          (Get-FileHash portable.zip -Algorithm SHA256).Hash | Set-Content -Path portable-sha256.txt
           Expand-Archive portable.zip -DestinationPath app
           $exe = Get-ChildItem app -Recurse -File -Filter 'AntConc*.exe' | Select-Object -First 1
           if (!$exe) { throw 'No AntConc executable found' }
@@ -138,6 +138,17 @@ jobs:
               try: report(stage+' '+str(err)[:45]+' '+info())
               except Exception: pass
               raise
+      - name: Retain synthetic inputs and verified output
+        uses: actions/upload-artifact@v4
+        with:
+          name: antconc-443-kwic-proof
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            one.txt
+            two.txt
+            hits.txt
+            portable-sha256.txt
   diagnostic:
     needs: probe
     if: always()
