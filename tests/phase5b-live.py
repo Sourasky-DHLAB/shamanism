@@ -17,8 +17,9 @@ with sync_playwright() as pw:
     page.set_default_timeout(15000)
     responses = set()
     page.on('response',lambda r: responses.add(r.url) if r.status in (200,206) else None)
-    page.goto(site+'#post=C_6R5KgSEqO',wait_until='domcontentloaded',timeout=60000)
+    page.goto(site+'#post=C_6R5KgSEqO',wait_until='domcontentloaded',timeout=24000)
     expect(page.locator('#post-dialog')).to_be_visible(timeout=60000)
+    diagnostics = page.evaluate("""async()=>{const a=await ArchiveLoader.load();const m=a.collections.find(c=>c.id==='shaman.mudang').posts.find(p=>p.id==='C_6R5KgSEqO').media[0];return [typeof m.id,String(m.id),m.localPath||'missing',document.querySelector('#post-dialog source')?.src?.split('/')[2]]}""")
     for code, media in targets:
         index = int(media['index'])
         video = media['type']=='Video'
@@ -43,10 +44,10 @@ with sync_playwright() as pw:
             assert url in responses
             counts['videos' if video else 'images']+=1
         except Exception as exc:
-            errors.append(f'{code}-{index} {type(exc).__name__}')
+            errors.append(f'{code}-{index} L{exc.__traceback__.tb_lineno} '+page.evaluate("""()=>[location.hash,document.querySelector('#post-dialog .detail-meta a')?.pathname,document.querySelector('#post-dialog .media-item :is(img,source)')?.src.split('/')[2]].join(' ')"""))
             print(errors[-1],str(exc)[:200])
     browser.close()
-summary = f"{counts['images']} images, {counts['videos']} videos, {len(errors)} failures " + ', '.join(errors[:3])
+summary = f"{counts['images']} images, {counts['videos']} videos, {len(errors)} failures " + str(diagnostics) + ', '.join(errors[:1])
 print(summary)
 with open(os.environ['GITHUB_OUTPUT'],'a') as file:
     print('summary='+summary,file=file)
