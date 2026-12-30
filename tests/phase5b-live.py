@@ -17,11 +17,10 @@ with sync_playwright() as pw:
     page.set_default_timeout(15000)
     responses = set()
     page.on('response',lambda r: responses.add(r.url) if r.status in (200,206) else None)
-    if os.getenv('PREVIEW_LOADER') == '1':
-        page.route('**/assets/archive-loader.js*', lambda r: r.fulfill(path='docs/assets/archive-loader.js',content_type='application/javascript'))
     page.goto(site+'#post=C_6R5KgSEqO',wait_until='domcontentloaded',timeout=50000)
     expect(page.locator('#post-dialog')).to_be_visible(timeout=60000)
     diagnostics = page.evaluate("""async()=>{const a=await ArchiveLoader.load();const m=a.collections.find(c=>c.id==='shaman.mudang').posts.find(p=>p.id==='C_6R5KgSEqO').media[0];return [typeof m.id,String(m.id),m.localPath||'missing',document.querySelector('#post-dialog source')?.src?.split('/')[2]]}""")
+    assert any(url.split('?')[0] == site+'assets/archive-loader.js' for url in responses)
     for code, media in targets:
         index = int(media['index'])
         video = media['type']=='Video'
