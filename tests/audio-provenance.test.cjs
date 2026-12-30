@@ -34,3 +34,17 @@ test('Dragon Tree, unresolved lookup and invalid metadata',()=>{
   assert.match(A.create([],d).render('a'),/no audio lookup/);
   assert.deepEqual(A.create([{id:'DL6SQrLS2ic'}],d).related('DL6SQrLS2ic'),[]);
 });
+
+test('music filters distinguish missing records, IDs, repeats and cross-account audio',()=>{
+  const select=options=>{ const matches=index.filter(options);return posts.filter(p=>matches(p.id)); };
+  assert.equal(select({status:'Named song'}).length,380);
+  assert.equal(select({reuse:'repeat'}).length,70);
+  assert.equal(select({reuse:'single'}).length,462);
+  assert.equal(select({audio:'0'}).length,0);
+  assert.equal(select({audio:'117789327102607'}).length,0);
+  assert.deepEqual(select({title:' DRAGON tree ',credit:'gozupa',audio:'1177893271026070'}),[{id:'DhBt0wZE6vg',shortcode:'DhBt0wZE6vg'}]);
+  const test=A.create([{id:'x',collectionIds:['a','b']},{id:'y',collectionIds:['a']},{id:'z',collectionIds:['b']}],
+     {x:{status:'Named song',id:'1'},y:{status:'Named song',id:'1'},z:{status:'Named song',id:'2'}});
+  assert.equal(test.filter({reuse:'cross'})('x'),false);
+  assert.equal(test.filter({reuse:'repeat'})('x'),true);
+});

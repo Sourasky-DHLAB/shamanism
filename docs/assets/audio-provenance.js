@@ -50,7 +50,30 @@ const AudioProvenance = (() => {
         (links.length ? '<h5>Other archived posts using this audio ('+links.length+')</h5><ul>'+links.join('')+'</ul>' : '')+
         '</section>';
     }
-    return {render, related};
+    const fold = text => String(text || '').normalize('NFKD').toLowerCase();
+    const metadata = new Map();
+    for (const [id,{entry, audio}] of records) {
+      const peers = related(id);
+      const sources = new Set((groups.get(audio) || []).map(p => p.collectionIds?.[0] || p.collectionId || p.username).filter(Boolean));
+      const title = entry.title || '', credit = entry.credit || '';
+      metadata.set(id, {
+        title, credit, audio:audio || '', status:entry.status, date:entry.date || '', reason:entry.reason || '',
+        text:fold([title,credit,audio].join(' ')), cross:sources.size > 1,
+        others:peers.map(p=>p.shortcode || p.id)
+      });
+    }
+    const empty = {status:data ? 'Not checked' : 'Metadata unavailable',title:'',credit:'',audio:'',text:'',others:[],cross:false};
+    function info(id) { return metadata.get(id) || empty; }
+    function filter({title='',credit='',audio='',status='',reuse=''}) {
+      const t=fold(title.trim()), c=fold(credit.trim()), key=audio.trim();
+      return id => {
+        const row=info(id);
+        return (!status || status===row.status) && (!key || key===row.audio) &&
+          (!t || fold(row.title).includes(t)) && (!c || fold(row.credit).includes(c)) &&
+          (!reuse || (reuse==='cross' ? row.cross : reuse==='single' ? row.audio && !row.others.length : row.others.length>0));
+      };
+    }
+    return {render, related, info, filter, ready:metadata.size>0};
   }
   async function load() {
     const controller = new AbortController();

@@ -33,6 +33,56 @@ with sync_playwright() as pw:
     expect(page.locator('#result-count')).to_contain_text('2186 in archive')
     ids=page.evaluate('async()=>ArchiveLoader.flatten(await ArchiveLoader.load()).map(p=>p.id)')
     assert sorted(ids)==sorted(data)
+    import csv
+    def download(mode):
+        page.select_option('#export-format',mode)
+        with page.expect_download() as event: page.click('#export-csv')
+        with open(event.value.path(),encoding='utf-8-sig',newline='') as source:
+            return list(csv.DictReader(source))
+    page.click('#close-dialog')
+    page.fill('#query','Dragon Tree Gozupa')
+    expect(page.locator('[data-post-id="DhBt0wZE6vg"]')).to_be_visible()
+    page.fill('#query','')
+    page.fill('#music-title','dragon tree')
+    page.fill('#music-credit','blood quartet')
+    page.fill('#music-id','1177893271026070')
+    expect(page.locator('.post-card')).to_have_count(1)
+    expect(page.locator('.card-audio')).to_contain_text('Dragon Tree')
+    for mode in ['post','comment','music']:
+        result=download(mode)
+        assert result and all(r['audio_id']=='1177893271026070' and r['track_title']=='Dragon Tree' for r in result)
+        assert len(result)==(3 if mode=='comment' else 1)
+    page.fill('#music-id','0')
+    expect(page.locator('#export-csv')).to_be_disabled()
+    page.click('#clear-filters')
+    result=download('music')
+    assert len(result)==len(data)
+    for row in result:
+        entry=data[row['shortcode'].lstrip("'")]
+        assert entry['status']==row['audio_status']
+        assert entry.get('id','')==row['audio_id']
+    page.select_option('#music-status','Named song')
+    page.select_option('#sort-filter','oldest')
+    page.click('#next-page')
+    result=download('music')
+    assert len(result)==380 and len(set(r['audio_id'] for r in result))==345
+    assert [r['post_date'][:10] for r in result]==sorted(r['post_date'][:10] for r in result)
+    page.select_option('#music-reuse','cross')
+    result=download('music')
+    assert len(result)==12 and len(set(r['audio_id'] for r in result))==5
+    assert all(r['audio_across_accounts']=='yes' and r['related_post_shortcodes'] for r in result)
+    page.select_option('#music-reuse','')
+    page.select_option('#type-filter','Carousel')
+    assert len(download('music'))==107
+    page.select_option('#collection-filter','the.baby.mudang')
+    subset=download('music')
+    assert subset and all(r['collection_id']=='the.baby.mudang' and r['post_type']=='Carousel' for r in subset)
+    page.click('#clear-filters')
+    page.set_viewport_size({'width':390,'height':810})
+    assert page.locator('#music-controls').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+    page.select_option('#music-reuse','repeat')
+    assert len(download('music'))==70
+    page.click('#clear-filters')
     for width in [1200,390]:
         page.set_viewport_size({'width':width,'height':810})
         page.goto(url+'#post=DL6SQrLS2ic')
@@ -49,5 +99,6 @@ with sync_playwright() as pw:
     page.route('**/data/audio-provenance.json',lambda route:route.abort())
     page.reload()
     expect(panel).to_contain_text('could not be loaded')
+    expect(page.locator('#music-controls')).to_be_disabled()
     assert not errors,errors
     browser.close()

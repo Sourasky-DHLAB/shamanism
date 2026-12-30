@@ -6,6 +6,7 @@
 
   async function init() {
     Object.assign(els, {
+      music: document.querySelector('#music-controls'),
       query: document.querySelector('#query'),
       collection: document.querySelector('#collection-filter'),
       type: document.querySelector('#type-filter'),
@@ -36,6 +37,8 @@
       await window.PostMetadata?.attach(state.archive);
       state.posts = ArchiveLoader.flatten(state.archive);
       state.audio = window.AudioProvenance?.create(state.posts, await audio);
+      els.music.disabled = !state.audio?.ready;
+      if (els.music.disabled) document.querySelector('#music-help').textContent = 'Music metadata could not be loaded. Refresh to retry.';
       window.ResearchUI?.setPosts(state.posts);
       populateFilters();
       renderStats();
@@ -51,8 +54,15 @@
     }
   }
 
+  // Export the current ordered matches, with collection labels scoped to the selection.
+  window.archiveExport = () => {
+    const selected = els.collection.value;
+    const scoped = selected && new Map(ArchiveLoader.flatten(state.archive,selected).map(p=>[p.id,p]));
+    return {posts:scoped ? state.filtered.map(p=>scoped.get(p.id)) : state.filtered.slice(), audio:state.audio};
+  };
+
   function bindEvents() {
-    [els.query, els.collection, els.type, els.sort, els.from, els.to, els.commentsOnly]
+    [els.query, els.collection, els.type, els.sort, els.from, els.to, els.commentsOnly, ...els.music.elements]
       .forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : 'change', applyFilters));
     els.previousPage.addEventListener('click', () => changePage(-1));
     els.nextPage.addEventListener('click', () => changePage(1));
@@ -60,6 +70,7 @@
       state.page = 1;
       window.ResearchUI?.resetFilters();
       els.query.value = '';
+      for (const el of els.music.elements) el.value = '';
       els.collection.value = '';
       els.type.value = '';
       els.sort.value = 'newest';
@@ -94,6 +105,7 @@
   function searchableText(post) {
     return normalize([
       post.caption,
+      state.audio?.info(post.id).text,
       ...post.collectionIds,
       window.PostMetadata?.searchText(post),
       window.ResearchUI?.searchText(post),
@@ -114,9 +126,12 @@
     const from = els.from.value ? new Date(`${els.from.value}T00:00:00`) : null;
     const to = els.to.value ? new Date(`${els.to.value}T23:59:59`) : null;
 
+    const music = state.audio?.filter(Object.fromEntries([...els.music.elements].map(el=>[el.id.slice(6),el.value])));
     let posts = state.posts.filter(post => {
+      if (music && !music(post.id)) return false;
       const date = new Date(post.datePosted);
-      const matchesQuery = terms.every(term => searchableText(post).includes(term));
+      const haystack = terms.length ? searchableText(post) : '';
+      const matchesQuery = terms.every(term => haystack.includes(term));
       return matchesQuery
         && (!window.ResearchUI || window.ResearchUI.matches(post))
         && (!els.collection.value || post.collectionIds.includes(els.collection.value))
@@ -135,6 +150,7 @@
     posts.sort(sorters[els.sort.value] || sorters.newest);
     if (posts.length !== state.filtered.length || posts.some((p, i) => p.id !== state.filtered[i]?.id)) state.page = 1;
     state.filtered = posts;
+    document.querySelector('#export-csv').disabled = !posts.length;
     renderResults();
   }
 
@@ -181,6 +197,8 @@
 
   function renderCard(post) {
     const media = (post.media || [])[0];
+    const audio = state.audio?.info(post.id);
+    const credit = audio && [audio.title, audio.credit].filter(Boolean).join(' · ');
     const captionTitle = firstMeaningfulLine(post.caption) || `${post.contentType || 'Post'} ${post.shortcode}`;
     const captionRemainder = afterFirstMeaningfulLine(post.caption);
     const complete = post.commentsPreserved >= post.commentsReported;
@@ -192,6 +210,7 @@
       <div class="card-body">
         <div class="card-meta"><span>${escapeHtml(post.collectionTitle)}</span><time datetime="${escapeAttr(post.datePosted)}">${formatDate(post.datePosted)}</time></div>
         <h3>${highlight(captionTitle, state.query)}</h3>
+        ${credit ? '<p class="card-audio" dir="auto">'+escapeHtml(credit)+'</p>' : ''}
         ${captionRemainder ? `<div class="caption">${highlight(captionRemainder, state.query)}</div>` : ''}
         <span class="completeness ${complete ? '' : 'incomplete'}">${complete ? 'Comments complete for supplied count' : `${post.commentsPreserved} preserved of ${post.commentsReported} reported`}</span>
         ${window.ResearchUI?.badges(post) || ''}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Searchable social-media research archive">
   <title>Instagram Research Archive</title>
-  <link rel="stylesheet" href="assets/styles.css?v=audio4c">
+  <link rel="stylesheet" href="assets/styles.css?v=audio4d">
   <link rel="stylesheet" href="assets/research.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
     <div>
       <p class="eyebrow">Academic research collection</p>
       <h1>Instagram Research Archive</h1>
-      <p class="lede">Search posts, captions, locations, media descriptions, and preserved comments.</p>
+      <p class="lede">Search posts, captions, locations, media descriptions, preserved comments, and music credits.</p>
     </div>
     <a class="button secondary" href="importer.html">Open local importer</a>
     <a class="button secondary" href="analysis.html">Open text analysis</a>
@@ -25,7 +25,7 @@
       <div class="control-grid">
         <label class="search-field">
           <span>Search</span>
-          <input id="query" type="search" placeholder="Caption, comment, username, location…" autocomplete="off">
+          <input id="query" type="search" placeholder="Caption, comment, username, music…" autocomplete="off">
         </label>
         <label>
           <span>Collection</span>
@@ -53,6 +53,25 @@
           <input id="date-to" type="date">
         </label>
       </div>
+      <fieldset id="music-controls" disabled>
+        <legend>Music and audio</legend>
+        <div class="music-grid">
+          <label><span>Track title</span><input type="search" id="music-title" placeholder="Dragon Tree"></label>
+          <label><span>Artist or audio credit</span><input type="search" id="music-credit" placeholder="Artist or creator"></label>
+          <label><span>Exact audio ID</span><input type="search" id="music-id" inputmode="numeric" placeholder="Instagram ID"></label>
+          <label><span>Audio status</span><select id="music-status">
+            <option value="">All statuses</option>
+            <option>Named song</option><option>Original audio</option><option>Unavailable</option>
+            <option>Stream only</option><option>No credit returned</option><option>Restricted</option>
+            <option>Not found</option><option>No response</option><option>Not checked</option>
+          </select></label>
+          <label><span>Audio reuse</span><select id="music-reuse">
+            <option value="">All posts</option><option value="repeat">Repeated audio</option>
+            <option value="cross">Across accounts</option><option value="single">Used once</option>
+          </select></label>
+        </div>
+      </fieldset>
+      <p id="music-help">Reuse counts distinct posts with the same audio ID across the loaded archive, before filtering. A missing credit does not establish silence.</p>
       <div class="control-actions">
         <label class="checkbox"><input id="comments-only" type="checkbox"> Only posts with preserved comments</label>
         <div class="export-controls" style="display:flex; flex-wrap:wrap; gap:10px; align-items:end;">
@@ -61,12 +80,14 @@
             <select id="export-format">
               <option value="comment">One row per comment</option>
               <option value="post">One row per post</option>
+              <option value="music">Music and audio per post</option>
             </select>
           </label>
-          <button id="export-csv" class="button secondary" type="button">Export CSV</button>
+          <button id="export-csv" disabled class="button secondary" type="button">Export CSV</button>
         </div>
         <button id="clear-filters" class="button secondary" type="button">Clear filters</button>
       </div>
+      <p class="music-export-help">CSV includes every matching page. Import audio IDs as text in spreadsheets to preserve all digits.</p>
     </section>
     <section id="stats" class="stats" aria-label="Archive statistics"></section>
     <section aria-labelledby="results-heading">
@@ -103,9 +124,9 @@
   <script src="assets/post-metadata.js" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/audio-provenance.js?v=audio4c" defer></script>
-  <script src="assets/app.js?v=audio4c" defer></script>
-  <script src="assets/export.js" defer></script>
+  <script src="assets/audio-provenance.js?v=audio4d" defer></script>
+  <script src="assets/app.js?v=audio4d" defer></script>
+  <script src="assets/export.js?v=audio4d" defer></script>
 </body>
 </html>
 

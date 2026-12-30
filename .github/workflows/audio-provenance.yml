@@ -1,7 +1,7 @@
 name: Audio provenance validation
 on:
   push:
-    branches: [feature/audio-provenance-4c]
+    branches: [feature/audio-provenance-4c, feature/audio-search-4d]
 permissions:
   contents: read
 jobs:

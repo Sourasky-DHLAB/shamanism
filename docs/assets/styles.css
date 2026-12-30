@@ -122,3 +122,10 @@ pre.output { max-height: 300px; overflow: auto; background: #1e2420; color: #f4f
 .audio-source { color: #505951; }
 .audio-info ul { margin: 0; padding-left: 1.25rem; }
 .audio-info a { display: inline-block; padding: .3rem 0; }
+
+#music-controls { min-width:0; margin:1.1rem 0 0; padding:.8rem 1rem 1rem; border:1px solid var(--border); border-radius:12px; }
+#music-controls legend { padding:0 .4rem; color:var(--accent); font-weight:700; }
+.music-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); gap:.8rem; }
+.music-grid label, .export-controls label { min-width:0; }
+#music-help, .music-export-help { color:var(--muted); font-size:.8rem; margin:.55rem 0 0; }
+.card-audio { margin:.5rem 0; padding:.45rem .65rem; border-radius:8px; background:var(--accent-soft); font-size:.84rem; overflow-wrap:anywhere; }
