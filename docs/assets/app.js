@@ -119,6 +119,7 @@
 
   function searchableText(post) {
     return normalize([
+      post.shortcode || post.id,
       post.caption,
       state.audio?.info(post.id).text,
       ...post.collectionIds,
@@ -137,6 +138,8 @@
     if (event?.type) state.page = 1;
     const query = normalize(els.query.value.trim());
     state.query = els.query.value.trim();
+    const urlMatch = state.query.match(/^https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|tv)\/([A-Za-z0-9_-]+)\/?(?:[?#].*)?$/i);
+    const exactCode = urlMatch?.[1] || (state.posts.some(post => (post.shortcode || post.id) === state.query) ? state.query : null);
     const terms = query.split(/\s+/).filter(Boolean);
     const from = els.from.value ? new Date(`${els.from.value}T00:00:00`) : null;
     const to = els.to.value ? new Date(`${els.to.value}T23:59:59`) : null;
@@ -150,7 +153,9 @@
       if (music && !music(post.id)) return false;
       const date = new Date(post.datePosted);
       const haystack = terms.length ? searchableText(post) : '';
-      const matchesQuery = terms.every(term => haystack.includes(term));
+      const matchesQuery = exactCode !== null
+        ? (post.shortcode || post.id) === exactCode
+        : terms.every(term => haystack.includes(term));
       return matchesQuery
         && (!window.ResearchUI || window.ResearchUI.matches(post))
         && (!els.collection.value || post.collectionIds.includes(els.collection.value))
