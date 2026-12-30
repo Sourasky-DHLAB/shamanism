@@ -22,6 +22,7 @@
       pagination: document.querySelector('#pagination'),
       previousPage: document.querySelector('#previous-page'),
       nextPage: document.querySelector('#next-page'),
+      jumps: document.querySelectorAll('.page-jump'),
       pageStatus: document.querySelector('#page-status'),
       notice: document.querySelector('#notice'),
       dialog: document.querySelector('#post-dialog'),
@@ -70,8 +71,16 @@
   function bindEvents() {
     [els.query, els.collection, els.type, els.sort, els.from, els.to, els.commentsOnly, ...els.music.elements]
       .forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : 'change', applyFilters));
-    els.previousPage.addEventListener('click', () => changePage(-1));
-    els.nextPage.addEventListener('click', () => changePage(1));
+    els.previousPage.addEventListener('click', () => goToPage(state.page - 1));
+    els.nextPage.addEventListener('click', () => goToPage(state.page + 1));
+    els.jumps.forEach(form => {
+      const input = form.elements.namedItem('page');
+      input.addEventListener('focus', () => input.select());
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        goToPage(input.valueAsNumber);
+      });
+    });
     els.clear.addEventListener('click', () => {
       state.page = 1;
       window.ResearchUI?.resetFilters();
@@ -185,6 +194,13 @@
     const visible = state.filtered.slice(start, start + state.pageSize);
     els.count.textContent = state.filtered.length ? `Showing ${start + 1}–${start + visible.length} of ${state.filtered.length} matching posts (${state.posts.length} in archive)` : `0 of ${state.posts.length} posts`;
     els.pagination.hidden = pages <= 1;
+    els.jumps.forEach(form => {
+      const input = form.elements.namedItem('page');
+      input.max = pages;
+      input.value = state.page;
+      form.querySelector('span').textContent = 'of ' + pages;
+      form.hidden = pages <= 1;
+    });
     els.previousPage.disabled = state.page === 1;
     els.nextPage.disabled = state.page === pages;
     els.pageStatus.textContent = `Page ${state.page} of ${pages}`;
@@ -196,9 +212,9 @@
     installImageFallbacks(els.results);
   }
 
-  function changePage(delta) {
-    const pages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
-    state.page = Math.min(Math.max(1, state.page + delta), pages);
+  function goToPage(page) {
+    if (!Number.isInteger(page)) return;
+    state.page = page;
     renderResults();
     const heading = document.querySelector('#results-heading');
     heading.focus({ preventScroll: true });
@@ -432,6 +448,3 @@
   function escapeAttr(value) { return escapeHtml(value); }
   function escapeRegExp(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 })();
-
-
-

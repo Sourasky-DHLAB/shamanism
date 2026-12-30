@@ -1,0 +1,35 @@
+name: Verify page navigation and media paths
+on:
+  push:
+    branches: [feature/archive-page-jump]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      summary: ${{ steps.headers.outputs.summary }}
+      error: ${{ steps.browser.outputs.error }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/index.html
+            /docs/assets/
+            /docs/data/*.json
+            /tests/
+      - id: headers
+        run: python tests/check-missing-paths.py
+      - run: python -m pip install playwright
+      - id: browser
+        run: python tests/page-jump-browser.py
+  report:
+    needs: verify
+    if: always()
+    runs-on: ubuntu-latest
+    name: "${{ needs.verify.outputs.summary }} ${{ needs.verify.outputs.error }}"
+    steps:
+      - run: echo "See verify job for details"

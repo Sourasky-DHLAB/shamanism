@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Searchable social-media research archive">
   <title>Instagram Research Archive</title>
-  <link rel="stylesheet" href="assets/styles.css?v=audio4d">
+  <link rel="stylesheet" href="assets/styles.css?v=pages2">
   <link rel="stylesheet" href="assets/research.css">
 </head>
 <body>
@@ -94,6 +94,11 @@
       <div class="section-heading">
         <h2 id="results-heading" tabindex="-1">Results</h2>
         <p id="result-count" aria-live="polite"></p>
+        <form class="page-jump" hidden>
+          <label>Go to page <input type="number" name="page" min="1" step="1" required inputmode="numeric" autocomplete="off"></label>
+          <span></span>
+          <button class="button" type="submit">Go</button>
+        </form>
       </div>
       <div id="notice" class="notice" hidden></div>
       <div id="results" class="results-grid"></div>
@@ -101,6 +106,11 @@
         <button id="previous-page" class="button secondary" type="button">Previous</button>
         <span id="page-status"></span>
         <button id="next-page" class="button secondary" type="button">Next</button>
+        <form class="page-jump" hidden>
+          <label>Go to page <input type="number" name="page" min="1" step="1" required inputmode="numeric" autocomplete="off"></label>
+          <span></span>
+          <button class="button" type="submit">Go</button>
+        </form>
       </nav>
       <div id="empty-state" class="empty-state" hidden>
         <h3>No matching posts</h3>
@@ -125,7 +135,7 @@
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
   <script src="assets/audio-provenance.js?v=audio4f" defer></script>
-  <script src="assets/app.js?v=audio4d" defer></script>
+  <script src="assets/app.js?v=pages2" defer></script>
   <script src="assets/export.js?v=audio4d" defer></script>
 </body>
 </html>
