@@ -1,5 +1,5 @@
 """Read only response headers for expected CloudFront filenames."""
-from collections import Counter
+
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -12,7 +12,7 @@ def check(key):
     url = 'https://d3ond2bpn3cm3y.cloudfront.net/shaman.mudang/' + key
     try:
         with urlopen(Request(url, method='HEAD'), timeout=12) as r:
-            return str(r.status)
+            return str(r.status) + '/' + r.headers.get('Content-Length', '?')
     except HTTPError as e:
         return str(e.code)
     except URLError:
@@ -34,7 +34,7 @@ with ThreadPoolExecutor(5) as pool:
 for key,status in results.items():
     print(key,status)
 control = check('DAD0nmKuJDa-00.webp')
-summary = f"Control {control}, Reel {results.get('C_6R5KgSEqO-00.mp4')}, all candidates {dict(Counter(results.values()))}"
+summary = f"Control {control}, Reel {results.get('C_6R5KgSEqO-00.mp4')}, accessible bytes {[(k,v.split('/')[-1]) for k,v in results.items() if v.startswith('200/')]}"
 print(summary)
 with open(os.environ['GITHUB_OUTPUT'],'a') as out:
     print('summary='+summary,file=out)

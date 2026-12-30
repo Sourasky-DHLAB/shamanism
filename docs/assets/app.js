@@ -320,6 +320,9 @@
     video.addEventListener('loadeddata', hideFallback, { once: true });
     video.addEventListener('seeked', hideFallback, { once: true });
     video.addEventListener('error', showFallback, { once: true });
+    // The single nested source can fail without an error event on the video.
+    video.querySelector('source')?.addEventListener('error', showFallback, { once: true });
+    if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) showFallback();
   });
 }
 
