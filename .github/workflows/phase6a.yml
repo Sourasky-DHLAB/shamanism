@@ -1,0 +1,29 @@
+name: Phase 6A archive inventory
+on:
+  push:
+    branches: [feature/phase-6a-recovery]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.search.outputs.inventory }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/data/*.json
+            /sd_*.json
+            /recovery/*.json
+            /tests/phase6a_inventory.py
+      - id: search
+        run: python tests/phase6a_inventory.py
+  report:
+    needs: inventory
+    name: "Phase 6A - ${{ needs.inventory.outputs.result }}"
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "See inventory job"
