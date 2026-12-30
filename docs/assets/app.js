@@ -126,7 +126,11 @@
     const from = els.from.value ? new Date(`${els.from.value}T00:00:00`) : null;
     const to = els.to.value ? new Date(`${els.to.value}T23:59:59`) : null;
 
-    const music = state.audio?.filter(Object.fromEntries([...els.music.elements].map(el=>[el.id.slice(6),el.value])));
+    const field = name => els.music.elements.namedItem('music-' + name).value;
+    const music = state.audio?.filter({
+      title: field('title'), credit: field('credit'), audio: field('id'),
+      status: field('status'), reuse: field('reuse')
+    });
     let posts = state.posts.filter(post => {
       if (music && !music(post.id)) return false;
       const date = new Date(post.datePosted);
