@@ -110,3 +110,22 @@ For the.baby.mudang, Provenance includes linked original publisher, collaborator
 
 Archived `media/account/file` references are resolved by `docs/assets/media-url.js` to `https://d3ond2bpn3cm3y.cloudfront.net/account/file`. The original media files remain in `docs/media` for preservation, but `docs/_config.yml` excludes that folder from the published Pages build. Existing absolute URLs are preserved. Before importing new local media references, upload their account/file keys to the AWS archive and run the coverage check; local downloads alone will not be published by Pages.
 
+## Music in future updates
+
+The browser and Python importers retain supplied Instagram musicInfo on archive-format posts as a compact audioLookup. Include music data when collecting posts, including images and carousels. Supply audio IDs as decimal strings and retrievedAt as a UTC timestamp when available. The archive uses saved credits first and accepts imported credits for new posts and unresolved lookups. A routine reimport keeps the first saved credit. Music search, related posts and CSV use the same lookup.
+
+After a data change on main, the Audio update workflow checks coverage across the main archive and supplemental collections. It attaches music-input.json only when posts lack a lookup. The workflow and importers never launch paid jobs. Keep actor inputs and raw results outside docs and out of Git.
+
+For a local update, prepare the same input before publishing.
+
+```sh
+python tools/audio_update.py --queue ../music-input.json
+```
+
+An empty object means no work. Otherwise, when authorized and within budget, use the generated input with apify/instagram-post-scraper. Export its detailed results as a JSON array. Use the actual UTC date of the run in place of YYYY-MM-DD.
+
+```sh
+python tools/audio_update.py --results ../results.json --date YYYY-MM-DD
+```
+
+Commit the updated docs/data/audio-provenance.json with the archive changes. Use --retry on both commands to include prior Not found and No response records. Unreturned posts remain pending. Duplicate, unrequested and mismatched responses stop the merge before writing. No credit returned describes a completed lookup without attribution and does not establish silence.

@@ -21,7 +21,7 @@
       if (!Array.isArray(comments)) throw new Error('Comments JSON must contain a top-level array.');
       if (!Array.isArray(existing.collections)) throw new Error('Existing archive must contain a collections array.');
 
-      const missingPostFields = posts.filter(p => !(p.shortcode || p.content_id || shortcode(p.url)) || !p.date_posted);
+      const missingPostFields = posts.filter(p => !(p.shortcode || p.shortCode || p.content_id || shortcode(p.url)) || !p.date_posted);
       if (missingPostFields.length) report.push(['error', `${missingPostFields.length} posts lack a shortcode or date.`]);
       else report.push(['ok', `${posts.length} posts passed required-field validation.`]);
 
@@ -30,6 +30,8 @@
       else report.push(['ok', `${comments.length} comments contain recognizable post links.`]);
 
       const normalized = await normalizeCollection(posts, comments, $('#anonymize').checked);
+      const credits = normalized.posts.filter(p => p.audioLookup).length;
+      report.push(['ok', credits + ' posts supplied audio metadata. Other posts will be checked against the archive index.']);
       const suppliedTitle = $('#collection-title').value.trim();
       const suppliedId = slug($('#collection-id').value.trim());
       if (suppliedTitle) normalized.title = suppliedTitle;
@@ -99,7 +101,7 @@
   }
 
   function normalizePost(p, commentsByPost) {
-    const code = p.shortcode || p.content_id || shortcode(p.url);
+    const code = p.shortcode || p.shortCode || p.content_id || shortcode(p.url);
     const comments = (commentsByPost.get(code) || []).sort((a,b) => new Date(a.date) - new Date(b.date));
     const reported = integer(p.num_comments);
     let media = Array.isArray(p.post_content) ? p.post_content : [];
@@ -126,6 +128,7 @@
         localPath: null, id: m.id == null ? null : String(m.id), altText: m.alt_text || p.alt_text || ''
       })).sort((a,b) => a.index - b.index),
       comments,
+      audioLookup: AudioProvenance.imported(p),
       audio: p.audio || null,
       isPaidPartnership: Boolean(p.is_paid_partnership),
       partnershipDetails: p.partnership_details || null,
@@ -159,6 +162,7 @@
       const merged = {
         ...old,
         ...post,
+        audioLookup: old.audioLookup || post.audioLookup,
         media,
         comments: [...comments.values()].sort((a,b) => new Date(a.date) - new Date(b.date)),
         commentsPreserved: comments.size
@@ -183,7 +187,10 @@
   function shortcode(url) { return String(url || '').match(/instagram\.com\/(?:p|reel|tv)\/([^/?#]+)/)?.[1] || null; }
   function slug(value) { return String(value || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, ''); }
   function integer(value) { const n = Number.parseInt(value, 10); return Number.isFinite(n) ? n : 0; }
-  async function readJsonFile(file, label) { if (!file) throw new Error(`${label} is required.`); return JSON.parse(await file.text()); }
+  async function readJsonFile(file, label) { if (!file) throw new Error(`${label} is required.`); return JSON.parse(await file.text(), (key, value, context) => {
+    if (key === 'audio_id' && typeof value === 'number' && context?.source) return context.source;
+    return value;
+  }); }
   function download() {
     if (!generated) return;
     const blob = new Blob([JSON.stringify(generated, null, 2)], { type: 'application/json' });

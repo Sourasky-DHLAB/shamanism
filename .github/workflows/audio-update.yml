@@ -1,0 +1,60 @@
+name: Audio update
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/audio-update-4f]
+    paths:
+      - 'docs/data/*.json'
+      - 'docs/assets/audio-provenance.js'
+      - 'docs/assets/importer.js'
+      - 'tools/audio_update.py'
+      - 'tools/import_archive.py'
+      - 'tests/*audio*'
+      - '.github/workflows/audio-update.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/index.html
+            /docs/importer.html
+            /docs/assets/
+            /docs/data/*.json
+            /tests/
+            /tools/
+      - run: python -m unittest discover -s tests -p test_audio_update.py
+      - run: node --test tests/audio-update.test.cjs
+      - name: Prepare missing post inputs without running Apify
+        run: |
+          set -o pipefail
+          python tools/audio_update.py --queue music-input.json | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -q username music-input.json; then
+            echo "New music lookups are pending. See the run artifact." >> "$GITHUB_STEP_SUMMARY"
+          else
+            rm music-input.json
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-input
+          path: music-input.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - run: python -m pip install playwright
+      - name: Import a synthetic credit and verify filtered CSV
+        run: python tests/audio-update-browser.py
+        id: browser
+    outputs:
+      error: ${{ steps.browser.outputs.error }}
+  report:
+    needs: coverage
+    if: failure()
+    runs-on: ubuntu-latest
+    name: "Check failure ${{ needs.coverage.outputs.error }}"
+    steps:
+      - run: echo "See coverage job"

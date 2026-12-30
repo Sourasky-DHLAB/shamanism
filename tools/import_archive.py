@@ -16,6 +16,12 @@ from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen
 
 
+if __package__:
+    from .audio_update import credit
+else:
+    from audio_update import credit
+
+
 def shortcode_from_url(url):
     match = re.search(r"instagram\.com/(?:p|reel|tv)/([^/?#]+)/?", str(url or ""))
     return match.group(1) if match else None
@@ -64,7 +70,7 @@ def normalize(posts, comments, title=None, collection_id=None, anonymize=False):
     username = next((p.get("user_posted") for p in posts if p.get("user_posted")), "unknown-profile")
     normalized_posts = []
     for p in posts:
-        code = p.get("shortcode") or p.get("content_id") or shortcode_from_url(p.get("url"))
+        code = p.get("shortcode") or p.get("shortCode") or p.get("content_id") or shortcode_from_url(p.get("url"))
         if not code:
             warnings.append("Skipped a post without shortcode or recognizable URL")
             continue
@@ -74,7 +80,9 @@ def normalize(posts, comments, title=None, collection_id=None, anonymize=False):
             for i, url in enumerate(p.get("photos") or [])
         ]
         reported = integer(p.get("num_comments"))
+        lookup = credit(p)
         normalized_posts.append({
+            **({"audioLookup": lookup} if lookup else {}),
             "id": code, "shortcode": code, "url": p.get("url"), "username": username,
             "caption": p.get("description") or "", "datePosted": p.get("date_posted"),
             "likes": integer(p.get("likes")), "commentsReported": reported,
@@ -132,6 +140,7 @@ def merge_collection(old, incoming):
         merged = {
             **old_post,
             **post,
+            **({"audioLookup": old_post["audioLookup"]} if old_post.get("audioLookup") else {}),
             "media": merged_media,
             "comments": sorted(comments.values(), key=lambda c: c.get("date") or ""),
             "commentsPreserved": len(comments),

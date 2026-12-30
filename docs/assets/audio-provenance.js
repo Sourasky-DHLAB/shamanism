@@ -10,15 +10,39 @@ const AudioProvenance = (() => {
     ['Not found', 'The post could not be retrieved. Its audio status is unknown.'],
     ['No response', 'The lookup did not finish. Its audio status is unknown.']
   ]);
+  function imported(row) {
+    const m = row.musicInfo || {};
+    if (row.error || typeof m !== 'object' || Array.isArray(m)) return;
+    const clean = value => typeof value === 'string' ? value.trim() : '';
+    const title = clean(m.song_name);
+    let entry;
+    if (m.uses_original_audio === true || title) {
+      entry = {status:m.uses_original_audio === true ? 'Original audio' : 'Named song',
+        title, credit:clean(m.artist_name)};
+      const id = m.audio_id;
+      if ((typeof id === 'string' || Number.isSafeInteger(id)) && /^[1-9][0-9]*$/.test(id))
+        entry.id = String(id);
+    } else if (m.should_mute_audio === true) {
+      entry = {status:'Unavailable',reason:clean(m.should_mute_audio_reason)};
+    } else if (row.audioUrl || row.stream === true) {
+      entry = {status:'Stream only'};
+    } else return;
+    if (/^\d{4}-\d\d-\d\d(?:$|T.*Z$)/.test(row.retrievedAt))
+      entry.date = row.retrievedAt.slice(0,10);
+    return entry;
+  }
   function create(posts, data) {
     const records = new Map(), groups = new Map();
     for (const post of posts) {
       const id = post.id;
-      const entry = data?.[post.shortcode || id];
+      const saved = data?.[post.shortcode || id];
+      const inline = post.audioLookup || imported(post);
+      const useImport = inline && (!saved || ['Not found','No response'].includes(saved.status));
+      const entry = useImport ? inline : saved;
       if (!entry || !descriptions.has(entry.status) || records.has(id)) continue;
       const audio = ['Named song','Original audio'].includes(entry.status) &&
         typeof entry.id === 'string' && /^[1-9][0-9]*$/.test(entry.id) ? entry.id : null;
-      records.set(id, {entry, audio});
+      records.set(id, {entry, audio, useImport});
       if (audio) {
         if (!groups.has(audio)) groups.set(audio, []);
         groups.get(audio).push(post);
@@ -46,7 +70,7 @@ const AudioProvenance = (() => {
         '<strong class="audio-type">'+esc(e.status)+'</strong>'+title+credit+
         '<p>'+esc(e.reason || descriptions.get(e.status))+'</p>'+
         (audio ? '<p>Instagram audio ID · <code>'+audio+'</code></p>' : '')+
-        '<p class="audio-source">Instagram via Apify'+(e.date ? ' · Lookup '+esc(e.date)+' UTC' : ' · Lookup incomplete')+'</p>'+
+        '<p class="audio-source">'+(row.useImport ? 'Imported metadata' : 'Instagram via Apify')+(e.date ? ' · Lookup '+esc(e.date)+' UTC' : row.useImport ? ' · Lookup date unknown' : ' · Lookup incomplete')+'</p>'+
         (links.length ? '<h5>Other archived posts using this audio ('+links.length+')</h5><ul>'+links.join('')+'</ul>' : '')+
         '</section>';
     }
@@ -86,7 +110,7 @@ const AudioProvenance = (() => {
     } catch { return null; }
     finally { clearTimeout(timeout); }
   }
-  return {create, load};
+  return {create, load, imported};
 })();
 if (typeof module !== 'undefined') module.exports = AudioProvenance;
 if (typeof window !== 'undefined') window.AudioProvenance = AudioProvenance;
