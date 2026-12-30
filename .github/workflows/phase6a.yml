@@ -19,6 +19,11 @@ jobs:
             /sd_*.json
             /recovery/*.json
             /tests/phase6a_inventory.py
+            /tools/phase6a.py
+            /tools/audio_update.py
+            /tools/upload_phase6a.py
+            /tests/test_phase6a.py
+      - run: python -m unittest discover -s tests -p test_phase6a.py
       - id: search
         run: python tests/phase6a_inventory.py
   report:
