@@ -1,0 +1,30 @@
+name: Phase 5B live browser verification
+on:
+  push:
+    branches: [verify/phase-5b-live-browser]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    outputs:
+      summary: ${{ steps.test.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/data/archive.json
+            /tests/phase5b-live.py
+      - run: python -m pip install playwright
+      - id: test
+        run: python tests/phase5b-live.py
+  result:
+    if: always()
+    needs: browser
+    name: "Live Pages - ${{ needs.browser.result }} - ${{ needs.browser.outputs.summary }}"
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "See browser job"
