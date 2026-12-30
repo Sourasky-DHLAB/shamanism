@@ -31,9 +31,11 @@
     bindEvents();
     await window.ResearchUI?.init({ changed: applyFilters });
     try {
+      const audio = window.AudioProvenance?.load();
       state.archive = await ArchiveLoader.load();
       await window.PostMetadata?.attach(state.archive);
       state.posts = ArchiveLoader.flatten(state.archive);
+      state.audio = window.AudioProvenance?.create(state.posts, await audio);
       window.ResearchUI?.setPosts(state.posts);
       populateFilters();
       renderStats();
@@ -65,6 +67,12 @@
       els.to.value = '';
       els.commentsOnly.checked = false;
       applyFilters();
+    });
+    els.dialogContent.addEventListener('click', event => {
+      const link = event.target.closest('a[data-audio-post]');
+      if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openPost(link.dataset.audioPost);
     });
     els.closeDialog.addEventListener('click', closeDialog);
     els.dialog.addEventListener('click', event => { if (event.target === els.dialog) closeDialog(); });
@@ -302,7 +310,7 @@
     const commentTree = buildCommentTree(comments);
     const gallery = (post.media || []).map((m, i) => `<figure class="media-item">${renderMedia(m, post)}<figcaption class="media-badge">${i + 1} / ${(post.media || []).length}</figcaption></figure>`).join('');
     els.dialogContent.innerHTML = `<div class="detail">
-      <header class="detail-header">
+      <header class="detail-header" tabindex="-1">
         <p class="eyebrow">${escapeHtml(post.collectionTitle)} · ${escapeHtml(post.contentType)}</p>
         <h2>${escapeHtml(firstMeaningfulLine(post.caption) || post.shortcode)}</h2>
         <p class="detail-meta"><time datetime="${escapeAttr(post.datePosted)}">${formatDateTime(post.datePosted)}</time> · ${formatNumber(post.likes)} likes · <a href="${escapeAttr(post.url)}" target="_blank" rel="noopener">Original Instagram post</a></p>
@@ -320,8 +328,13 @@
         <div><strong>Location</strong><br>${escapeHtml((post.location || []).join(', ') || 'Not supplied')}</div>
         ${window.PostMetadata?.render(post) || ''}
         <div><strong>Media records</strong><br>${formatNumber((post.media || []).length)}</div>
+        ${state.audio?.render(post.id) || ''}
       </div>
     </div>`;
+    if (els.dialog.open) {
+      els.dialog.scrollTop = 0;
+      els.dialogContent.querySelector('.detail-header').focus({preventScroll:true});
+    }
     window.ResearchUI?.mountEditor(post, els.dialogContent);
     installImageFallbacks(els.dialogContent);
   }

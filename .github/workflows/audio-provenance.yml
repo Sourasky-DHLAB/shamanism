@@ -1,0 +1,35 @@
+name: Audio provenance validation
+on:
+  push:
+    branches: [feature/audio-provenance-4c]
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    outputs:
+      error: ${{ steps.browser.outputs.error }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/index.html
+            /docs/assets/
+            /docs/data/*.json
+            /tests/
+      - name: Verify credits and every related link
+        run: node --test tests/audio-provenance.test.cjs tests/post-metadata.test.cjs
+      - run: python -m pip install playwright
+      - name: Check desktop, mobile, navigation and fallback
+        id: browser
+        run: python tests/audio-browser.py
+  result:
+    needs: archive
+    if: always()
+    runs-on: ubuntu-latest
+    name: "Audio tests - ${{ needs.archive.result }} ${{ needs.archive.outputs.error }}"
+    steps:
+      - run: echo "See archive job"

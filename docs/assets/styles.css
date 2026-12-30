@@ -112,3 +112,13 @@ pre.output { max-height: 300px; overflow: auto; background: #1e2420; color: #f4f
 .pagination[hidden] { display: none; }
 .pagination button:disabled { opacity: .45; cursor: default; }
 
+
+.audio-info { grid-column: 1 / -1; min-width: 0; padding: 1rem; background: var(--accent-soft); border-radius: 10px; overflow-wrap: anywhere; }
+.audio-info h4 { margin: 0 0 .5rem; font-size: 1rem; }
+.audio-info h5 { margin: .9rem 0 .25rem; font-size: .88rem; }
+.audio-info p { margin: .25rem 0 0; }
+.audio-info .audio-title { font: bold 1.1rem Georgia, serif; margin-top: .6rem; }
+.audio-type { color: var(--accent); }
+.audio-source { color: #505951; }
+.audio-info ul { margin: 0; padding-left: 1.25rem; }
+.audio-info a { display: inline-block; padding: .3rem 0; }

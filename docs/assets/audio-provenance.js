@@ -1,0 +1,69 @@
+// Keep audio credits separate from the preserved text and media.
+const AudioProvenance = (() => {
+  const descriptions = new Map([
+    ['Named song', 'Instagram credited a track. Playback was not tested.'],
+    ['Original audio', 'Instagram labeled this original audio. It may contain music.'],
+    ['Unavailable', 'Instagram marked the track unavailable.'],
+    ['Stream only', 'An audio stream was listed without a track or artist credit.'],
+    ['No credit returned', 'The lookup returned no audio attribution. This does not establish silence.'],
+    ['Restricted', 'The account was reported private. This lookup was matched by elimination.'],
+    ['Not found', 'The post could not be retrieved. Its audio status is unknown.'],
+    ['No response', 'The lookup did not finish. Its audio status is unknown.']
+  ]);
+  function create(posts, data) {
+    const records = new Map(), groups = new Map();
+    for (const post of posts) {
+      const id = post.id;
+      const entry = data?.[post.shortcode || id];
+      if (!entry || !descriptions.has(entry.status) || records.has(id)) continue;
+      const audio = ['Named song','Original audio'].includes(entry.status) &&
+        typeof entry.id === 'string' && /^[1-9][0-9]*$/.test(entry.id) ? entry.id : null;
+      records.set(id, {entry, audio});
+      if (audio) {
+        if (!groups.has(audio)) groups.set(audio, []);
+        groups.get(audio).push(post);
+      }
+    }
+    function related(id) {
+      const group = groups.get(records.get(id)?.audio) || [];
+      return group.filter(p => p.id !== id).sort((a,b) => String(b.datePosted).localeCompare(String(a.datePosted)));
+    }
+    function render(id) {
+      const row = records.get(id);
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+        ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      if (!row) return '<section class="audio-info"><h4>Music and audio</h4><p>' +
+        (data ? 'This post has no audio lookup record.' : 'Audio metadata could not be loaded. Refresh to retry.') + '</p></section>';
+      const {entry:e, audio} = row;
+      const links = related(id).map(p => {
+        const code = esc(p.id);
+        const label = [p.collectionTitle || p.username, String(p.datePosted || '').slice(0,10), p.contentType, p.shortcode || p.id].filter(Boolean).join(' · ');
+        return '<li><a data-audio-post="'+code+'" href="#post='+esc(encodeURIComponent(p.id))+'">'+esc(label)+'</a></li>';
+      });
+      const title = e.title && e.title !== e.status ? '<p class="audio-title" dir="auto">'+esc(e.title)+'</p>' : '';
+      const credit = e.credit ? '<p dir="auto">'+(e.status === 'Original audio' ? 'Audio credit · ' : 'Artist · ')+esc(e.credit)+'</p>' : '';
+      return '<section class="audio-info" aria-label="Music and audio"><h4>Music and audio</h4>' +
+        '<strong class="audio-type">'+esc(e.status)+'</strong>'+title+credit+
+        '<p>'+esc(e.reason || descriptions.get(e.status))+'</p>'+
+        (audio ? '<p>Instagram audio ID · <code>'+audio+'</code></p>' : '')+
+        '<p class="audio-source">Instagram via Apify'+(e.date ? ' · Lookup '+esc(e.date)+' UTC' : ' · Lookup incomplete')+'</p>'+
+        (links.length ? '<h5>Other archived posts using this audio ('+links.length+')</h5><ul>'+links.join('')+'</ul>' : '')+
+        '</section>';
+    }
+    return {render, related};
+  }
+  async function load() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch('data/audio-provenance.json', {signal:controller.signal, cache:'no-cache'});
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+    } catch { return null; }
+    finally { clearTimeout(timeout); }
+  }
+  return {create, load};
+})();
+if (typeof module !== 'undefined') module.exports = AudioProvenance;
+if (typeof window !== 'undefined') window.AudioProvenance = AudioProvenance;
