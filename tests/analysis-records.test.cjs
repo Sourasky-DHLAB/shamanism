@@ -242,3 +242,15 @@ test('self matches contribute to the MI denominator without creating a displayed
   assert.equal(A.pmi(stats,'a','b',count),2);
   assert.equal(A.antconcMI(stats,'a','b',count),1);
 });
+
+test('KWIC applies the selected span to the original text and CSV without moving the hit', () => {
+  const docs=[{id:'1',text:'😀 alpha thank-you, one two three four'},{id:'2',text:'five'}];
+  const run=mode=>A.kwic(docs,'thank you',3,false,Infinity,'antconc443',mode);
+  const [full]=run(), [short]=run('antconc443');
+  assert.deepEqual(run(),run('symmetric'));
+  assert.equal(full.right,', one two three');
+  assert.deepEqual(short,{...full,right:', one'});
+  assert.ok(A.kwicCsv([short]).includes(', one"'));
+  assert.equal(A.kwic(docs,'thank you one two',3,false,Infinity,'antconc443','antconc443')[0].right,'');
+  assert.throws(()=>run('unknown'));
+});

@@ -33,6 +33,7 @@
       ngramSize: document.querySelector('#ngram-size'),
       boundary: document.querySelector('#collocation-boundary'),
       windowSize: document.querySelector('#window-size'),
+      kwicContext: document.querySelector('#kwic-context'),
       contextSize: document.querySelector('#context-size'),
       kwicTerm: document.querySelector('#kwic-term'),
       runBtn: document.querySelector('#run-btn'),
@@ -180,7 +181,7 @@
       syncProfile();
       runAnalysis();
     });
-    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.builtin, els.custom, els.caseSensitive, els.ngramSize, els.windowSize, els.boundary, els.contextSize]
+    [els.collection, els.type, els.from, els.to, els.commentsOnly, ...els.sources, els.builtin, els.custom, els.caseSensitive, els.ngramSize, els.windowSize, els.boundary, els.contextSize, els.kwicContext]
       .forEach(el => el.addEventListener('change', runAnalysis));
     els.runBtn.addEventListener('click', runAnalysis);
     els.clearBtn.addEventListener('click', () => {
@@ -204,6 +205,7 @@
       els.windowSize.value = 4;
       els.boundary.value = 'available';
       els.contextSize.value = 6;
+      els.kwicContext.value = 'symmetric';
       els.kwicTerm.value = '';
       kw.sortEl.value = 'archive';
       kw.sampleEl.value = '0';
@@ -424,7 +426,15 @@
     kw.searched = els.kwicTerm.value.trim();
     const term = els.kwicTerm.value.trim();
     const contextSize = clampInt(els.contextSize.value, 3, 20);
-    kw.all = term ? AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, Infinity, activeProfile()) : [];
+    const mode = els.kwicContext.value;
+    const profile = activeProfile();
+    const length = term ? AnalysisRecords.tokenize(term, !els.caseSensitive.checked, profile).length : 0;
+    const help = mode === 'symmetric'
+      ? 'Show up to ' + contextSize + ' tokens on each side of the match.'
+      : 'Show up to ' + contextSize + ' tokens before the match. The match counts toward the right window.' +
+        (length ? ' This leaves a maximum of ' + Math.max(0, contextSize - length) + ' tokens after this match.' : '');
+    document.querySelector('#kwic-context-help').textContent = help + ' Context stops at record boundaries. CSV exports use the same window.';
+    kw.all = term ? AnalysisRecords.kwic(docs, term, contextSize, els.caseSensitive.checked, Infinity, profile, mode) : [];
     kw.records = new Set(kw.all.map(line => line.doc)).size;
     refreshKwic();
   }
@@ -482,7 +492,7 @@
   // Only these controls are portable. Never look up arbitrary selectors from a file.
   const engine = 'shamanism-analysis-3D.1';
   const checks = ['commentsOnly','caseSensitive','builtin','custom'];
-  const choices = ['collection','type','tokenizer','size','boundary'];
+  const choices = ['collection','type','tokenizer','size','boundary','kwicContext'];
   const limits = { ngramSize:[2,5], windowSize:[2,10], contextSize:[3,20], minCount:[1], minRange:[1] };
   const values = inputs => Object.fromEntries(inputs.map(input => [input.value, input.checked]));
   const inRange = (input, min, max = Number.MAX_SAFE_INTEGER) => clampInt(input.value, min, max);
@@ -510,11 +520,12 @@
     const text = v => typeof v === 'string' && !/[\r\n]/.test(v);
     const integer = (v, min = 1, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= min && v <= max;
     const validChoice = (input, value) => [...input.options].some(option => option.value === value);
-    requireValue(file?.format === 'shamanism-settings' && [1,2].includes(file.version) && file.engine === engine,
-      'Choose a compatible archive analysis settings file (version 1 or 2).');
+    requireValue(file?.format === 'shamanism-settings' && [1,2,3].includes(file.version) && file.engine === engine,
+      'Choose a compatible archive analysis settings file (version 1, 2 or 3).');
     const s = file.settings;
     const c = s?.controls, w = s?.frequency, k = s?.kwic;
     requireValue(c && w && k && file.corpus && typeof file.savedAt === 'string' && Number.isFinite(Date.parse(file.savedAt)));
+    if (file.version < 3 && !Object.hasOwn(c,'kwicContext')) c.kwicContext = 'symmetric';
     if (file.version === 1 && !Object.hasOwn(c,'boundary')) c.boundary = 'available';
     const digest = /^[a-f0-9]{64}$/;
     requireValue(digest.test(file.corpus.sha256) && digest.test(file.archive?.sha256));
@@ -593,7 +604,7 @@
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     state.archiveHash ??= fingerprint(state.posts);
     [archive.sha256,corpus.sha256] = await Promise.all([state.archiveHash,fingerprint([selected,records])]);
-    return {format:'shamanism-settings',version:settings.controls.boundary === 'complete' ? 2 : 1,engine,savedAt,timeZone,archive,corpus,settings};
+    return {format:'shamanism-settings',version:settings.controls.kwicContext === 'antconc443' ? 3 : settings.controls.boundary === 'complete' ? 2 : 1,engine,savedAt,timeZone,archive,corpus,settings};
   }
 
   function bindSettings() {
