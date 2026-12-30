@@ -38,7 +38,13 @@
       state.posts = ArchiveLoader.flatten(state.archive);
       state.audio = window.AudioProvenance?.create(state.posts, await audio);
       els.music.disabled = !state.audio?.ready;
-      if (els.music.disabled) document.querySelector('#music-help').textContent = 'Music metadata could not be loaded. Refresh to retry.';
+      if (els.music.disabled) {
+        for (const el of els.music.elements) el.value = '';
+        document.querySelector('#music-help').textContent = 'Music metadata could not be loaded. Refresh to retry.';
+        const format = document.querySelector('#export-format');
+        format.querySelector('option[value="music"]').disabled = true;
+        if (format.value === 'music') format.value = 'post';
+      }
       window.ResearchUI?.setPosts(state.posts);
       populateFilters();
       renderStats();

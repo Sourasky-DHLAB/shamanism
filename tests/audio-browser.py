@@ -102,6 +102,9 @@ with sync_playwright() as pw:
     page.route('**/data/audio-provenance.json',lambda route:route.abort())
     page.reload()
     expect(panel).to_contain_text('could not be loaded')
-    expect(page.locator('#music-controls')).to_be_disabled()
+    assert page.locator('#music-controls').evaluate('el=>el.disabled')
+    for name in ['title','credit','id','status','reuse']:
+        expect(page.locator('#music-'+name)).to_be_disabled()
+    expect(page.locator('#export-format option[value=music]')).to_be_disabled()
     assert not errors,errors
     browser.close()
