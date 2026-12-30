@@ -59,6 +59,11 @@
     const m = post.instagramMetadata;
     return m ? [m.ownerUsername || '', ...(m.collaborators || []), ...(m.taggedUsers || []), ...m.mentions].map(v => `${v} @${v}`).concat(m.hashtags.flatMap(v => [v, `#${v}`])).join(' ') : '';
   }
+  function sourceNote(m, local = false) {
+    return m.retrievedAt
+      ? `Metadata retrieved ${local ? new Date(m.retrievedAt).toLocaleString() : m.retrievedAt}. Caption mentions include the archived caption.`
+      : 'Only the archived caption was inspected. Account tags and collaborators have not been recovered.';
+  }
   function render(post) {
     const m = post.instagramMetadata;
     if (!m) return '';
@@ -68,8 +73,8 @@
       <p>Collaborators: ${links(m.collaborators)}</p>
       <p>Tagged accounts: ${links(m.taggedUsers)}</p>
       <p>Caption mentions: ${links(m.mentions)}</p>
-      <small>${m.retrievedAt ? `Metadata retrieved ${escape(new Date(m.retrievedAt).toLocaleString())}. Caption mentions include the archived caption.` : 'Only the archived caption was inspected; account tags and collaborators have not been recovered.'}</small>
+      <small>${escape(sourceNote(m, true))}</small>
       </div><div><strong>Instagram hashtags</strong><p>${m.hashtags.length ? m.hashtags.map(v => `<a href="https://www.instagram.com/explore/tags/${encodeURIComponent(v)}/" target="_blank" rel="noopener">#${escape(v)}</a>`).join(' ') : 'None found in the available caption or metadata.'}</p></div>`;
   }
-  return { ACCOUNT, accounts, captionFields, enrich, attach, searchText, render };
+  return { ACCOUNT, accounts, captionFields, enrich, attach, searchText, sourceNote, render };
 });

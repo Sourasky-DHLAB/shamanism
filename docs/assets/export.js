@@ -13,13 +13,42 @@
 
   const musicHeaders = ['audio_status','track_title','artist_or_audio_credit','audio_id','audio_lookup_utc_date',
     'audio_unavailability_reason','archive_audio_post_count','audio_across_accounts','related_post_shortcodes'];
-  function musicCells(post, audio) {
+  const provenanceHeaders = [...musicHeaders,
+    'post_collected_at','post_location','original_publisher','collaborators',
+    'tagged_accounts','caption_mentions','instagram_hashtags','metadata_status',
+    'metadata_retrieved_at','metadata_note','original_publisher_url','collaborator_urls',
+    'tagged_account_urls','caption_mention_urls','instagram_hashtag_urls',
+    'audio_source','audio_note','related_post_labels','related_post_archive_urls'];
+
+  const join = values => values.join(' | ');
+  const accountUrl = name => 'https://www.instagram.com/' + encodeURIComponent(name) + '/';
+  const urls = names => join((names || []).map(accountUrl));
+  const accounts = names => names == null ? 'Not recovered' : names.length ? join(names) : 'None returned';
+  function safeField(value) {
+    const text = String(value ?? '');
+    return /^\s*[=+@-]/u.test(text) ? "'" + text : text;
+  }
+
+  function provenanceCells(post, audio) {
     const m = audio?.info(post.id) || {status:'Metadata unavailable'};
-    return [m.status,m.title,m.credit,m.audio,m.date,m.reason,m.audio ? m.others.length+1 : '',
-      m.audio ? (m.cross ? 'yes' : 'no') : '',m.others?.join(' | ')].map(v=>{
-        const text=String(v ?? '');
-        return /^\s*[=+@-]/u.test(text) ? "'" + text : text;
-      });
+    const meta = post.instagramMetadata;
+    const tags = meta?.hashtags || [];
+    const peers = m.others || [];
+    return [
+      m.status,m.title,m.credit,m.audio,m.date,m.reason,m.audio ? peers.length+1 : '',
+      m.audio ? (m.cross ? 'yes' : 'no') : '',join(peers),
+      post.collectedAt, (post.location || []).join(', ') || 'Not supplied',
+      meta?.ownerUsername || 'Not recovered', accounts(meta?.collaborators),
+      accounts(meta?.taggedUsers), accounts(meta?.mentions),
+      !meta ? 'Not recovered' : tags.length ? join(tags.map(t=>'#'+t)) : 'None found in the available caption or metadata.',
+      meta?.recoveryStatus || 'Not recovered', meta?.retrievedAt,
+      meta ? window.PostMetadata.sourceNote(meta) : '',
+      meta?.ownerUsername ? accountUrl(meta.ownerUsername) : '',
+      urls(meta?.collaborators), urls(meta?.taggedUsers), urls(meta?.mentions),
+      join(tags.map(t=>'https://www.instagram.com/explore/tags/'+encodeURIComponent(t)+'/')),
+      m.source, m.note, join(m.relatedLabels || []),
+      join(peers.map(code=>new URL('#post='+encodeURIComponent(code), window.location.href).href))
+    ].map(safeField);
   }
 
   function exportCurrentCollection() {
@@ -32,10 +61,10 @@
   }
 
   function buildMusicCsv(posts,audio) {
-    const rows=[['collection_id','collection_title','shortcode','post_date','post_type','post_url',...musicHeaders]];
+    const rows=[['collection_id','collection_title','shortcode','post_date','post_type','post_url',...provenanceHeaders,'post_media_count']];
     for (const p of posts) {
       const fields=[p.collectionId,p.collectionTitle,p.shortcode||p.id,p.datePosted,p.contentType,p.url];
-      rows.push([...fields.map(v=>/^\s*[=+@-]/u.test(v) ? "'"+v : v),...musicCells(p,audio)]);
+      rows.push([...fields.map(safeField),...provenanceCells(p,audio),(p.media || []).length]);
     }
     return '\uFEFF'+rows.map(toCsvRow).join('\r\n');
   }
@@ -48,19 +77,20 @@
     const rows = [headers];
     for (const post of posts) {
       const comments = post.comments || [];
+      const provenance = provenanceCells(post,audio);
       if (!comments.length) {
         rows.push([
-          post.collectionId, post.collectionTitle, post.id, post.shortcode, post.datePosted, post.contentType, post.username,
+          post.collectionId, post.collectionTitle, post.id, post.shortcode || post.id, post.datePosted, post.contentType, post.username,
           post.url, post.caption, post.likes, post.commentsReported, post.commentsPreserved, (post.media || []).length,
-          '', '', '', '', '', '', ...annotationCells(post), ...musicCells(post,audio)
+          '', '', '', '', '', '', ...annotationCells(post), ...provenance
         ]);
         continue;
       }
       for (const comment of comments) {
         rows.push([
-          post.collectionId, post.collectionTitle, post.id, post.shortcode, post.datePosted, post.contentType, post.username,
+          post.collectionId, post.collectionTitle, post.id, post.shortcode || post.id, post.datePosted, post.contentType, post.username,
           post.url, post.caption, post.likes, post.commentsReported, post.commentsPreserved, (post.media || []).length,
-          comment.username, comment.date, comment.text, comment.likes, comment.repliesReported, comment.userUrl || '', ...annotationCells(post), ...musicCells(post,audio)
+          comment.username, comment.date, comment.text, comment.likes, comment.repliesReported, comment.userUrl || '', ...annotationCells(post), ...provenance
         ]);
       }
     }
@@ -79,7 +109,7 @@
         post.collectionId,
         post.collectionTitle,
         post.id,
-        post.shortcode,
+        post.shortcode || post.id,
         post.datePosted,
         post.contentType,
         post.username,
@@ -93,7 +123,7 @@
         comments.map(c => c.username).filter(Boolean).join(' | '),
         comments.map(c => c.date).filter(Boolean).join(' | '),
         comments.map(c => `${c.username ? `@${c.username}: ` : ''}${c.text || ''}`).join(' || '),
-        ...annotationCells(post), ...musicCells(post,audio)
+        ...annotationCells(post), ...provenanceCells(post,audio)
       ]);
     }
     return rows.map(toCsvRow).join('\r\n');
@@ -143,4 +173,3 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 })();
-

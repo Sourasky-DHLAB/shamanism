@@ -52,41 +52,46 @@ const AudioProvenance = (() => {
       const group = groups.get(records.get(id)?.audio) || [];
       return group.filter(p => p.id !== id).sort((a,b) => String(b.datePosted).localeCompare(String(a.datePosted)));
     }
+    const relatedLabel = p => [p.collectionTitle || p.username, String(p.datePosted || '').slice(0,10), p.contentType, p.shortcode || p.id].filter(Boolean).join(' · ');
+    const missingNote = data ? 'This post has no audio lookup record.' : 'Audio metadata could not be loaded. Refresh to retry.';
     function render(id) {
       const row = records.get(id);
       const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
         ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       if (!row) return '<section class="audio-info"><h4>Music and audio</h4><p>' +
-        (data ? 'This post has no audio lookup record.' : 'Audio metadata could not be loaded. Refresh to retry.') + '</p></section>';
+        missingNote + '</p></section>';
       const {entry:e, audio} = row;
       const links = related(id).map(p => {
         const code = esc(p.id);
-        const label = [p.collectionTitle || p.username, String(p.datePosted || '').slice(0,10), p.contentType, p.shortcode || p.id].filter(Boolean).join(' · ');
+        const label = relatedLabel(p);
         return '<li><a data-audio-post="'+code+'" href="#post='+esc(encodeURIComponent(p.id))+'">'+esc(label)+'</a></li>';
       });
       const title = e.title && e.title !== e.status ? '<p class="audio-title" dir="auto">'+esc(e.title)+'</p>' : '';
       const credit = e.credit ? '<p dir="auto">'+(e.status === 'Original audio' ? 'Audio credit · ' : 'Artist · ')+esc(e.credit)+'</p>' : '';
       return '<section class="audio-info" aria-label="Music and audio"><h4>Music and audio</h4>' +
         '<strong class="audio-type">'+esc(e.status)+'</strong>'+title+credit+
-        '<p>'+esc(e.reason || descriptions.get(e.status))+'</p>'+
+        '<p>'+esc(info(id).note)+'</p>'+
         (audio ? '<p>Instagram audio ID · <code>'+audio+'</code></p>' : '')+
-        '<p class="audio-source">'+(row.useImport ? 'Imported metadata' : 'Instagram via Apify')+(e.date ? ' · Lookup '+esc(e.date)+' UTC' : row.useImport ? ' · Lookup date unknown' : ' · Lookup incomplete')+'</p>'+
+        '<p class="audio-source">'+esc(info(id).source)+(e.date ? ' · Lookup '+esc(e.date)+' UTC' : row.useImport ? ' · Lookup date unknown' : ' · Lookup incomplete')+'</p>'+
         (links.length ? '<h5>Other archived posts using this audio ('+links.length+')</h5><ul>'+links.join('')+'</ul>' : '')+
         '</section>';
     }
     const fold = text => String(text || '').normalize('NFKD').toLowerCase();
     const metadata = new Map();
-    for (const [id,{entry, audio}] of records) {
+    for (const [id,{entry, audio, useImport}] of records) {
       const peers = related(id);
       const sources = new Set((groups.get(audio) || []).map(p => p.collectionIds?.[0] || p.collectionId || p.username).filter(Boolean));
       const title = entry.title || '', credit = entry.credit || '';
       metadata.set(id, {
+        source:useImport ? 'Imported metadata' : 'Instagram via Apify',
+        note:entry.reason || descriptions.get(entry.status),
+        relatedLabels:peers.map(relatedLabel),
         title, credit, audio:audio || '', status:entry.status, date:entry.date || '', reason:entry.reason || '',
         text:fold([title,credit,audio].join(' ')), cross:sources.size > 1,
         others:peers.map(p=>p.shortcode || p.id)
       });
     }
-    const empty = {status:data ? 'Not checked' : 'Metadata unavailable',title:'',credit:'',audio:'',text:'',others:[],cross:false};
+    const empty = {note:missingNote,status:data ? 'Not checked' : 'Metadata unavailable',title:'',credit:'',audio:'',text:'',others:[],cross:false};
     function info(id) { return metadata.get(id) || empty; }
     function filter({title='',credit='',audio='',status='',reuse=''}) {
       const t=fold(title.trim()), c=fold(credit.trim()), key=audio.trim();

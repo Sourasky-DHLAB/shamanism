@@ -1,0 +1,33 @@
+name: Provenance CSV validation
+on:
+  push:
+    branches: [feature/provenance-export-5d]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    outputs:
+      error: ${{ steps.browser.outputs.error }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/assets/
+            /docs/index.html
+            /docs/data/*.json
+            /tests/
+      - run: node --test tests/audio-provenance.test.cjs tests/post-metadata.test.cjs
+      - run: python -m pip install playwright
+      - id: browser
+        run: python tests/provenance-export-browser.py
+  result:
+    needs: check
+    if: always()
+    name: "CSV tests - ${{ needs.check.result }} ${{ needs.check.outputs.error }}"
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "See check job"
