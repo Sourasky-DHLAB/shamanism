@@ -1,7 +1,7 @@
-name: AntConc 3E.6
+name: AntConc 3E.7
 on:
   push:
-    branches: [experiment/antconc-3e6]
+    branches: [experiment/antconc-3e7]
     paths: ['.github/workflows/antconc-3e0.yml', 'validation/antconc/**', 'docs/assets/analysis-records.js']
 permissions:
   contents: read
@@ -106,3 +106,20 @@ jobs:
     name: "Order - ${{ needs.probe.outputs.order }}"
     steps:
       - run: echo "KWIC sorting"
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /validation/antconc/
+            /docs/analysis.html
+            /docs/assets/
+            /docs/data/*.json
+            /tests/
+      - run: node --test tests/analysis*.cjs
+      - run: python -m pip install playwright
+      - run: python validation/antconc/browser.py

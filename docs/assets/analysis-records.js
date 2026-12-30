@@ -172,9 +172,11 @@
   function antconcMI(stats, node, neighbor, count) {
     return Math.log2(count * stats.totalTokens / (stats.contextTotals.get(node) * stats.freq.get(neighbor)));
   }
-  function kwic(docs, term, contextSize, caseSensitive, limit = Infinity, profile = 'legacy') {
+  function kwic(docs, term, contextSize, caseSensitive, limit = Infinity, profile = 'legacy', convention = 'symmetric') {
+    if (!['symmetric','antconc443'].includes(convention)) throw new RangeError('Unknown KWIC context convention');
     const needle = tokenize(term, !caseSensitive, profile);
     if (!needle.length) return [];
+    const rightSize = convention === 'antconc443' ? Math.max(0, contextSize - needle.length) : contextSize;
     const lines = [];
     for (const doc of docs) {
       const tokens = tokenize(doc.text, !caseSensitive, profile, true, doc.recordId);
@@ -184,7 +186,7 @@
         const start = tokens[i].start;
         const end = tokens[after - 1].end;
         const leftEdge = i <= contextSize ? 0 : tokens[i - contextSize].start;
-        const rightEdge = after + contextSize >= tokens.length ? doc.text.length : tokens[after + contextSize - 1].end;
+        const rightEdge = rightSize === 0 ? end : after + rightSize >= tokens.length ? doc.text.length : tokens[after + rightSize - 1].end;
         lines.push({ number: lines.length + 1, leftKey: tokens[i - 1]?.key ?? '', rightKey: tokens[after]?.key ?? '',
           left: doc.text.slice(leftEdge, start), hit: doc.text.slice(start, end),
           right: doc.text.slice(end, rightEdge), doc, position: i, start, end });

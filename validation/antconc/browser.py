@@ -47,6 +47,28 @@ with sync_playwright() as p:
  assert control.input_value()=='complete'
  page.click('#clear-btn')
  assert control.input_value()=='available'
+ page.click('[data-panel=kwic]')
+ page.select_option('#tokenizer','antconc443')
+ page.fill('#kwic-term','thank you')
+ page.press('#kwic-term','Enter')
+ mode=page.locator('#kwic-context')
+ assert mode.input_value()=='symmetric'
+ def export():
+  import csv
+  with page.expect_download() as dl: page.click('#kwic-export')
+  with open(dl.value.path(),encoding='utf-8-sig',newline='') as f: return list(csv.reader(f))[1:]
+ symmetric=export()
+ mode.select_option('antconc443')
+ compact=export()
+ assert symmetric and [r[:-1] for r in symmetric]==[r[:-1] for r in compact]
+ assert any(a[-1]!=b[-1] for a,b in zip(symmetric,compact))
+ v3=save()
+ assert v3['version']==3
+ page.click('#clear-btn')
+ assert mode.input_value()=='symmetric'
+ load(v3)
+ assert mode.input_value()=='antconc443'
+ assert export()==compact
  assert not errors,errors
  print('PASS')
  b.close()

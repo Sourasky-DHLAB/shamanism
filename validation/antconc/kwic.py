@@ -30,7 +30,7 @@ def prepare(kind):
     plan=[dict(q=q,w=w,exact=exact,sort=sort) for q,w,exact,sort in tests]
     (out/'plan.json').write_text(json.dumps(plan),encoding='utf8')
 
-def reference(files,q,w,exact,sort):
+def reference(files,q,w,exact,sort,compatible=False):
     needle=[v[0] for v in tokens(q,exact,True)]
     hits=[]
     for name,text in files.items():
@@ -44,7 +44,8 @@ def reference(files,q,w,exact,sort):
             if keys[i:j]!=needle: continue
             lo,hi=ts[i][1],ts[j-1][2]
             left=ts[i-w][1] if i>w else 0
-            right=ts[j+w-1][2] if j+w<len(ts) else len(encoded)//2
+            stop=max(j,i+w) if compatible else j+w
+            right=hi if stop==j else ts[stop-1][2] if stop<len(ts) else len(encoded)//2
             hits.append([name,part(left,lo),part(lo,hi),part(hi,right),lo,hi,i,
                          keys[i-1] if i else '',keys[j] if j<len(ts) else '',len(hits)+1])
     return hits
@@ -52,12 +53,13 @@ def reference(files,q,w,exact,sort):
 def baseline():
     files={f.name:f.read_bytes().decode('utf8') for f in sorted((out/'corpus').glob('*.txt'))}
     plan=read(out/'plan.json')
-    js=read(out/'lines.json')
-    assert len(js)==len(plan)
-    for case,actual in zip(plan,js):
-        expected=reference(files,**case)
-        assert sorted(actual,key=lambda x:x[-1])==expected
-        if case['sort']=='archive': assert expected==actual
+    for mode in ['symmetric','antconc443']:
+        js=read(out/(mode+'.json'))
+        assert len(js)==len(plan)
+        for case,actual in zip(plan,js):
+            expected=reference(files,**case,compatible=mode=='antconc443')
+            assert sorted(actual,key=lambda x:x[-1])==expected
+            if case['sort']=='archive': assert expected==actual
     return files,plan,js
 
 def words(s):
@@ -131,19 +133,9 @@ def check(files,plan,js,kind):
             failed=True
             small.append('missing'+str(i))
             break
-        original=expected
+        original=read(out/'symmetric.json')[i]
         native=sum((Counter(map(key,original))&Counter(map(key,actual))).values())
         raw.append(str(native))
-        expected=[]
-        # The desktop span starts at the first match token on the right.
-        for e in original:
-            end=e[6]+case['w']
-            text=files[e[0]]
-            t=list(tokens(text,False,True))
-            edge=t[end-1][2] if end<len(t) else len(text.encode('utf-16-le'))//2
-            new=e.copy()
-            new[3]=text.encode('utf-16-le')[2*e[5]:2*edge].decode('utf-16-le') if edge>=e[5] else ''
-            expected.append(new)
         ref=Counter(key(e) for e in expected)
         obs=Counter(map(key,actual))
         missing=sum((ref-obs).values())
@@ -169,7 +161,7 @@ def check(files,plan,js,kind):
                 more[-1]='S'+','.join(str(int(v)) for v in ranks.values())
         else:
             more.append(f'X{hit}/{literal}/{maxw}')
-        failed |= bool(missing or extra)
+        failed |= bool(missing or extra or unique!=len(expected))
     (out/'kwic-summary.json').write_text(json.dumps(report,indent=2),encoding='utf8')
     if len(report)==len(plan): emit(kind,' '.join(small)+' native '+','.join(raw))
     if more: emit(kind+'Stats',' '.join(more))

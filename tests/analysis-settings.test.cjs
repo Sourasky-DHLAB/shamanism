@@ -136,3 +136,28 @@ test('complete boundaries round-trip and earlier settings restore available cont
   get('#clear-btn').click();
   assert.equal(boundary.value,'available');
 });
+
+test('KWIC context is independent of tokenization and migrates old files',async()=>{
+  const {get,save,load}=await session();
+  const mode=get('#kwic-context');
+  const old=await save();
+  delete old.settings.controls.kwicContext;
+  get('#collocation-boundary').value='complete';
+  const v2=await save();
+  delete v2.settings.controls.kwicContext;
+  mode.value='antconc443';
+  mode.change();
+  const v3=await save();
+  assert.equal(v3.version,3);
+  for(const s of [old,v2]){
+    assert.match(await load(s),/counts match/);
+    assert.equal(mode.value,'symmetric');
+    assert.match(await load(v3),/counts match/);
+    assert.equal(mode.value,'antconc443');
+    assert.equal(get('#tokenizer').value,'legacy');
+  }
+  v3.settings.controls.kwicContext='bad';
+  assert.match(await load(v3),/unavailable/);
+  get('#clear-btn').click();
+  assert.equal(mode.value,'symmetric');
+});

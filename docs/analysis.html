@@ -451,7 +451,7 @@
             <input id="window-size" type="number" min="2" max="10" value="4">
           </div>
           <div class="field">
-            <span>KWIC context</span>
+            <span>KWIC context size</span>
             <input id="context-size" type="number" min="3" max="20" value="6">
           </div>
         </div>
@@ -531,6 +531,14 @@
         </section>
 
         <section id="kwic" class="panel" aria-label="KWIC">
+          <label class="field" for="kwic-context">
+            <span>KWIC context convention</span>
+            <select id="kwic-context" aria-describedby="kwic-context-help">
+              <option value="symmetric" selected>Symmetric context</option>
+              <option value="antconc443">AntConc context (4.4.3)</option>
+            </select>
+          </label>
+          <p class="muted" id="kwic-context-help"></p>
           <form class="kwic-search" id="kwic-search">
             <label class="field"><span>KWIC word or phrase</span>
               <input id="kwic-term" type="search" dir="auto" placeholder="Type a word or phrase" required>
@@ -562,10 +570,10 @@
     </div>
   </div>
 
-  <script src="assets/analysis-records.js?v=boundaries3e5" defer></script>
+  <script src="assets/analysis-records.js?v=kwic3e7" defer></script>
   <script src="assets/media-url.js" defer></script>
   <script src="assets/archive-loader.js" defer></script>
-  <script src="assets/analysis.js?v=boundaries3e5" defer></script>
+  <script src="assets/analysis.js?v=kwic3e7" defer></script>
 </body>
 </html>
 
