@@ -71,7 +71,7 @@
 
   function buildCommentCsv(posts,audio) {
     const headers = [
-      'collection_id','collection_title','post_id','shortcode','post_date','post_type','post_username','post_url','post_caption','post_likes','post_comments_reported','post_comments_preserved','post_media_count','comment_username','comment_date','comment_text','comment_likes','comment_replies_reported','comment_url','research_notes','research_tags',...musicHeaders
+      'collection_id','collection_title','post_id','shortcode','post_date','post_type','post_username','post_url','post_caption','post_likes','post_comments_reported','post_comments_preserved','post_media_count','comment_username','comment_date','comment_text','comment_likes','comment_replies_reported','comment_url','research_notes','research_tags',...provenanceHeaders
     ];
 
     const rows = [headers];
@@ -99,7 +99,7 @@
 
   function buildPostCsv(posts,audio) {
     const headers = [
-      'collection_id','collection_title','post_id','shortcode','post_date','post_type','post_username','post_url','post_caption','post_likes','post_comments_reported','post_comments_preserved','post_media_count','comments_count','comments_usernames','comments_dates','comments_text','research_notes','research_tags',...musicHeaders
+      'collection_id','collection_title','post_id','shortcode','post_date','post_type','post_username','post_url','post_caption','post_likes','post_comments_reported','post_comments_preserved','post_media_count','comments_count','comments_usernames','comments_dates','comments_text','research_notes','research_tags',...provenanceHeaders
     ];
 
     const rows = [headers];
