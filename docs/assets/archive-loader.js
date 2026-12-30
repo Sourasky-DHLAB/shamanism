@@ -65,7 +65,7 @@ window.ArchiveLoader = (() => {
     for (const post of shaman?.posts || []) {
       for (const media of post.media || []) {
         const file = recovered[media.id];
-        if (!media.localPath && file && file.replace(/-\\d+\\.[^.]+$/, '') === post.id) {
+        if (!media.localPath && file && file.startsWith(`${post.id}-${String(media.index).padStart(2, '0')}.`)) {
           media.localPath = 'media/shaman.mudang/recovery-5b-v1/' + file;
         }
       }
