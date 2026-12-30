@@ -41,6 +41,35 @@ window.ArchiveLoader = (() => {
 
   async function assemble() {
     const archive = await read('data/archive.json');
+    // Phase 5B: verified CloudFront recovery, keyed by exact Instagram media ID.
+    const recovered = {
+      "3459840353446193165": "DAD0nmKuJDa-02.webp",
+      "3457154359040166542": "C_6R5KgSEqO-00.mp4",
+      "3445624476366596127": "C_RUTXQuTje-00.jpg",
+      "3445624476358281300": "C_RUTXQuTje-01.jpg",
+      "3445624476358367756": "C_RUTXQuTje-02.jpg",
+      "3440395099525724102": "C--vR9NOykA-00.jpg",
+      "3440395099517286156": "C--vR9NOykA-01.jpg",
+      "3440395099634772073": "C--vR9NOykA-02.jpg",
+      "2632899758004189109": "CSJ8GFVDTe1-00.mp4",
+      "2632890900774936217": "CSJ6FMZDF6Z-00.mp4",
+      "2631364434503430337": "CSEfAL5LHDB-00.jpg",
+      "2630010357872066068": "CR_rHxwj_4U-00.mp4",
+      "2534476610561432890": "CMsRQyQDN06-00.mp4",
+      "2534422661678618869": "CMsE_ucDdj1-00.mp4",
+      "2467164074557149032": "CI9IKd6lY9o-00.jpg",
+      "2398044029734183976": "CFHkFb0DWQo-00.mp4",
+      "2062800651390677646": "BygikNklfKO-00.mp4"
+    };
+    const shaman = archive.collections.find(c => c.id === 'shaman.mudang');
+    for (const post of shaman?.posts || []) {
+      for (const media of post.media || []) {
+        const file = recovered[media.id];
+        if (!media.localPath && file && file.replace(/-\\d+\\.[^.]+$/, '') === post.id) {
+          media.localPath = 'media/shaman.mudang/recovery-5b-v1/' + file;
+        }
+      }
+    }
     const [helenaReady, healerReady] = await Promise.all([
       !archive.collections.some(c => c.id === 'helenasoholm') &&
         mediaReady('media/helenasoholm/ready-20261221-v1.png'),
